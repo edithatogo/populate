@@ -254,22 +254,87 @@ The `populate` CLI provides commands for common operations. Ensure you have inst
         *   `--metadata-path METADATA_JSON_PATH`: Path to an SDV metadata JSON file. If not given, metadata is auto-detected.
         *   `-m, --model-name MODEL`: Name of the SDV model to use (e.g., `FAST_ML`, `GaussianCopula`, `CTGAN`, `TVAE`). Default: `FAST_ML`.
 
-4.  **`filter-data`**: Filters rows from an input CSV based on JSON conditions.
+4.  **`filter-data`**: Filters rows from an input CSV based on JSON conditions. Useful for preparing cohort-specific seed data or constraints.
     ```bash
     populate filter-data <INPUT_CSV> -o <OUTPUT_CSV> -c <CONDITIONS_JSON_STRING>
     ```
     *   **Example:**
         ```bash
-        populate filter-data input.csv -o filtered.csv -c '{"age": [">", 30], "city": "Auckland"}'
+        populate filter-data full_seed_data.csv -o cohort_A_seed.csv -c '{"age_group": ["<", "50"], "region_code": "REG12"}'
         ```
-    *   **Key Options:**
-        *   `<INPUT_CSV>`: (Required) Path to the input CSV file.
-        *   `-o, --output-file OUTPUT_CSV`: (Required) Path to save the filtered CSV.
-        *   `-c, --conditions CONDITIONS_JSON_STRING`: (Required) JSON string defining filter conditions.
-            *   Exact match: `'{"column": "value"}'`
-            *   List inclusion (OR): `'{"column": ["val1", "val2"]}'`
-            *   Comparison: `'{"column": [">", 10]}'` (Operators: `>`, `<`, `>=`, `<=`, `==`, `!=`)
+    *   **Key Options:** (See `populate filter-data -h` for full list)
+        *   `<INPUT_CSV>`
+        *   `-o, --output-file OUTPUT_CSV`
+        *   `-c, --conditions CONDITIONS_JSON_STRING` (Refer to API docs for `utils.filter_dataframe` for condition format)
 
+5.  **`synthesize-ipf`**: Generates a synthetic population using Iterative Proportional Fitting.
+    ```bash
+    populate synthesize-ipf --seed <seed.csv> -cc <constraint1.csv> -ck <keys1> -cv <val1> \
+                            [-cc <constraint2.csv> -ck <keys2> -cv <val2> ...] \
+                            -o <output_pop.csv> -n <num_rows> [IPF_OPTIONS]
+    ```
+    *   **Example (Two Constraints):**
+        ```bash
+        populate synthesize-ipf --seed seed_microdata.csv \
+          --constraint-csv age_sex_marginals.csv --constraint-keys "age_group,sex" --constraint-values "count" \
+          --constraint-csv region_income_marginals.csv --constraint-keys "region,income_band" --constraint-values "population" \
+          -o ipf_synthetic_pop.csv -n 10000 \
+          --max-iterations 150 --tolerance 1e-5
+        ```
+    *   **Key Options:** (See `populate synthesize-ipf -h` for full list)
+        *   `--seed-csv FILEPATH`: (Required) Seed microdata.
+        *   `-cc, --constraint-csv FILEPATH`: (Required, Multiple) Path to a constraint table CSV.
+        *   `-ck, --constraint-keys "KEYS"`: (Required, Multiple) Comma-separated seed column names for dimensions of the corresponding constraint table.
+        *   `-cv, --constraint-values NAME`: (Required, Multiple) Name of the value/count column in the corresponding constraint table.
+        *   `-o, --output-file FILEPATH`: (Required) Output path for the synthetic population.
+        *   `-n, --num-rows N`: (Required) Number of synthetic individuals to sample.
+        *   `--max-iterations INT`, `--tolerance FLOAT`, `--total-pop-target FLOAT`: IPF control parameters.
+
+---
+### Workflow Example: Generating a Population with IPF using StatsNZ Aggregate Data
+
+This conceptual workflow shows how you might use the tools together.
+
+**1. Identify Aggregate Data Needs for IPF:**
+   Let's say you want to synthesize a population for a specific region, and you need marginal constraints for:
+   *   Age group by Sex.
+   *   Household size.
+   You also have (or will generate) a seed microdata file (`seed.csv`) that contains columns like `age_group`, `sex`, `household_size`, and `region`.
+
+**2. Fetch Aggregate Data (Constraint Tables) from StatsNZ:**
+   *   **Research:** Use the StatsNZ Data Portal or its OData `$metadata` endpoint (`https://api.stats.govt.nz/opendata/v1/$metadata`) to find the OData `COLLECTION_NAME`s and relevant filter/select parameters for your desired aggregate tables.
+   *   **Fetch Age by Sex table:**
+     ```bash
+     # (Hypothetical - replace with actual collection and params)
+     populate fetch-data SomeAgeSexCollection -o age_sex_constraints.csv \
+       --odata-filter "RegionID eq 'YOUR_REGION_ID' and Year eq 2023" \
+       --odata-select "AgeGroup,Sex,PopulationCount" \
+       --api-key "YOUR_KEY_IF_NEEDED"
+     ```
+     *Ensure `age_sex_constraints.csv` has columns like `AgeGroup`, `Sex`, `PopulationCount`.*
+   *   **Fetch Household Size table:**
+     ```bash
+     # (Hypothetical)
+     populate fetch-data SomeHouseholdSizeCollection -o hh_size_constraints.csv \
+       --odata-filter "RegionID eq 'YOUR_REGION_ID' and Year eq 2023" \
+       --odata-select "HouseholdSize,NumberOfHouseholds" \
+       --api-key "YOUR_KEY_IF_NEEDED"
+     ```
+     *Ensure `hh_size_constraints.csv` has columns like `HouseholdSize`, `NumberOfHouseholds`.*
+
+**3. Prepare Seed Data (if necessary):**
+   *   If your `seed.csv` is for a larger area or needs adjustment, you might use `populate filter-data` to create a region-specific seed, or ensure its columns match the dimensions in your constraint tables (e.g., `age_group` in seed matches `AgeGroup` in constraint).
+
+**4. Run IPF Synthesis:**
+   ```bash
+   populate synthesize-ipf --seed seed.csv \
+     -cc age_sex_constraints.csv -ck "age_group,sex" -cv "PopulationCount" \
+     -cc hh_size_constraints.csv -ck "household_size" -cv "NumberOfHouseholds" \
+     -o my_synthetic_population.csv -n 50000
+   ```
+   *   This assumes your `seed.csv` has columns named `age_group`, `sex`, and `household_size` that align with the dimensions in your fetched constraint tables.
+
+This workflow demonstrates how `fetch-data` can be used to obtain the aggregate totals that `synthesize-ipf` then uses to reweight the seed population.
 
 ---
 ### Full Python Script Example (`run_full_example.py`)

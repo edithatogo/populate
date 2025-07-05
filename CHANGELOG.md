@@ -26,11 +26,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     *   Defined key research questions and decision criteria for evaluating `populationsim` or other IPF libraries.
     *   Conducted a simulated evaluation of `populationsim` and, due to lack of specific library details, made a preliminary decision to proceed with a custom IPF implementation.
     *   Designed the `IPFSynthesizer` class and core N-dimensional IPF algorithm structure. (Roadmap V4 - Task 1.1 planning & design)
-*   **IPF Synthesizer (Basic Custom Implementation) & CLI Integration:**
-    *   Implemented `IPFSynthesizer` class in `ipf_synthesizer.py` with `fit` and `sample` methods for custom IPF.
-    *   Added `synthesize-ipf` command to `cli.py` to use `IPFSynthesizer`.
-    *   Added unit tests for `IPFSynthesizer` and its CLI command.
-    *   Updated documentation for the new IPF functionality. (Roadmap V4 - Tasks 1.2, 1.5, 1.7)
+*   **IPF Synthesizer (Basic Custom Implementation):**
+    *   Implemented `IPFSynthesizer` class in `ipf_synthesizer.py` with `fit` (N-D IPF logic, zero-handling, convergence) and `sample` methods.
+    *   Added comprehensive unit tests in `tests/test_ipf_synthesizer.py`. (Roadmap V4 - Part of Task 1.2 of new plan)
+*   **CLI for IPF:**
+    *   Added `populate synthesize-ipf` command to `cli.py` for using `IPFSynthesizer`.
+    *   Supports multiple constraint tables and flexible key mapping via CLI options.
+    *   Added tests for the new CLI command in `tests/test_cli.py`. (Roadmap V4 - Part of Task 1.4 of new plan)
+*   **Documentation for IPF:**
+    *   Documented `IPFSynthesizer` in `docs/api.md`.
+    *   Added usage instructions for `populate synthesize-ipf` in `docs/usage.md`, including a conceptual workflow for fetching aggregate data for constraints. (Roadmap V4 - Part of Task 1.7 of new plan)
 
 ### Deprecated
 *   N/A
