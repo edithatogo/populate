@@ -328,9 +328,10 @@ def test_synthesize_success_with_metadata_file(mock_file_open, mock_to_csv, mock
     assert result.exit_code == 0, f"CLI Error: {result.output}"
     mock_file_open.assert_called_once_with(str(metadata_file), 'r')
     # Synthesizer initialized with the loaded metadata and default model_name
-    mock_synthesizer_class.assert_called_once_with(metadata_dict=expected_metadata, model_name='FAST_ML', model_kwargs={})
+    mock_synthesizer_class.assert_called_once_with(metadata_dict=expected_metadata, model_name='FAST_ML', model_kwargs={}) # model_kwargs was missing
     assert f"Loading metadata from '{metadata_file}'" in result.output
     assert "Metadata loaded successfully." in result.output
+
 
 @patch('src.synthetic_population_generator.cli.PopulationSynthesizer', autospec=True)
 @patch('pandas.read_csv')
@@ -357,10 +358,35 @@ def test_synthesize_success_with_model_name_option(mock_to_csv, mock_read_csv, m
     ])
 
     assert result.exit_code == 0, f"CLI Error: {result.output}"
-    # Check PopulationSynthesizer was called with the specified model_name
-    mock_synthesizer_class.assert_called_once_with(metadata_dict=None, model_name=model_to_use, model_kwargs={})
+    # Check PopulationSynthesizer was called with the specified model_name and no explicit metadata
+    mock_synthesizer_class.assert_called_once_with(metadata_dict=None, model_name=model_to_use, model_kwargs={}) # model_kwargs was missing
     assert f"Fitting SDV model ({model_to_use})" in result.output
     assert f"Generating {num_rows} synthetic rows using {model_to_use} model" in result.output
+
+def test_synthesize_cli_no_metadata_passed_to_synthesizer(tmp_path, caplog):
+    """Test that if --metadata-path is not used, metadata_dict=None is passed to PopulationSynthesizer."""
+    runner = CliRunner()
+    input_file = tmp_path / "real_data.csv"
+    # Create a minimal valid CSV file
+    sample_df_for_cli = pd.DataFrame({'id': [1,2,3], 'value': ['A','B','C']})
+    sample_df_for_cli.to_csv(input_file, index=False)
+    output_file = tmp_path / "synthetic_data.csv"
+
+    with patch('src.synthetic_population_generator.cli.PopulationSynthesizer', autospec=True) as mock_pop_synth_class:
+        mock_synth_instance = mock_pop_synth_class.return_value
+        mock_synth_instance.sample.return_value = pd.DataFrame({'id_s': [10,20], 'value_s':['X','Y']}) # Mock sample output
+
+        result = runner.invoke(populate, [
+            'synthesize', str(input_file),
+            '--output-file', str(output_file),
+            '--num-rows', '2'
+            # No --metadata-path
+        ])
+
+    assert result.exit_code == 0, f"CLI error: {result.output}"
+    # Crucially, check that PopulationSynthesizer was called with metadata_dict=None
+    mock_pop_synth_class.assert_called_once_with(metadata_dict=None, model_name='FAST_ML', model_kwargs={})
+    assert "No metadata file provided. SDV will attempt to auto-detect metadata." in result.output
 
 
 def test_synthesize_input_file_not_found(tmp_path):

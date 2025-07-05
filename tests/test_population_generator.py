@@ -62,65 +62,103 @@ def test_synthesizer_init_with_model_kwargs():
 
 @pytest.mark.parametrize("model_name_to_test", ['FAST_ML', 'GaussianCopula', 'CTGAN', 'TVAE'])
 def test_fit_model_with_different_synthesizers(sample_data, model_name_to_test, caplog):
-    """Test fitting with various supported synthesizers."""
+    """Test fitting with various supported synthesizers and auto-detected metadata."""
     model_kwargs = {}
     if model_name_to_test in ['CTGAN', 'TVAE']:
-        model_kwargs = {'epochs': 1} # Use minimal epochs for faster testing
+        model_kwargs = {'epochs': 1}
 
     synthesizer = PopulationSynthesizer(model_name=model_name_to_test, model_kwargs=model_kwargs)
 
     with caplog.at_level(logging.INFO):
-        synthesizer.fit(sample_data)
+        synthesizer.fit(sample_data) # Auto-detect metadata
 
     assert synthesizer.model is not None
+    assert "No metadata provided, attempting to detect from data..." in caplog.text # Check auto-detection log
     assert f"Initializing SDV model: {model_name_to_test}" in caplog.text
     assert f"Fitting SDV model ({model_name_to_test})..." in caplog.text
     assert "SDV model fitting complete." in caplog.text
 
-    # Check that the model is of the expected type (or base type for preset)
     from sdv.lite import SingleTablePreset
     from sdv.single_table import GaussianCopulaSynthesizer, CTGANSynthesizer, TVAESynthesizer
 
-    if model_name_to_test == 'FAST_ML':
-        assert isinstance(synthesizer.model, SingleTablePreset)
-    elif model_name_to_test == 'GaussianCopula':
-        assert isinstance(synthesizer.model, GaussianCopulaSynthesizer)
-    elif model_name_to_test == 'CTGAN':
-        assert isinstance(synthesizer.model, CTGANSynthesizer)
-    elif model_name_to_test == 'TVAE':
-        assert isinstance(synthesizer.model, TVAESynthesizer)
+    model_type_map = {
+        'FAST_ML': SingleTablePreset,
+        'GaussianCopula': GaussianCopulaSynthesizer,
+        'CTGAN': CTGANSynthesizer,
+        'TVAE': TVAESynthesizer
+    }
+    assert isinstance(synthesizer.model, model_type_map[model_name_to_test])
+    assert 'age' in synthesizer.metadata.columns # Check metadata was indeed detected
 
-def test_fit_model_default(sample_data): # Renamed from test_fit_model to be more specific
-    """Test fitting the model."""
-    synthesizer = PopulationSynthesizer()
-    synthesizer.fit(sample_data)
+
+def test_fit_model_default_uses_autodetect(sample_data, caplog):
+    """Test fitting the model with default 'FAST_ML' uses auto-detected metadata."""
+    synthesizer = PopulationSynthesizer() # No metadata in __init__
+    with caplog.at_level(logging.INFO):
+        synthesizer.fit(sample_data) # No metadata in fit()
+
     assert synthesizer.model is not None
-    assert synthesizer.metadata is not None
-    # Check if metadata was detected
+    assert "No metadata provided, attempting to detect from data..." in caplog.text
     assert 'age' in synthesizer.metadata.columns
     assert synthesizer.metadata.columns['age']['sdtype'] == 'numerical'
     assert 'city' in synthesizer.metadata.columns
     assert synthesizer.metadata.columns['city']['sdtype'] == 'categorical'
 
 
-def test_fit_model_logs_messages(sample_data, caplog):
-    """Test that fitting the model logs appropriate messages."""
+def test_fit_model_uses_metadata_from_init(sample_data, sample_metadata_dict, caplog):
+    """Test fit() uses metadata provided during __init__ if not overridden in fit()."""
+    synthesizer = PopulationSynthesizer(metadata_dict=sample_metadata_dict)
+    with caplog.at_level(logging.INFO):
+        synthesizer.fit(sample_data) # No metadata_dict here, should use from __init__
+
+    assert "Using existing metadata from synthesizer instance." in caplog.text
+    assert synthesizer.metadata.to_dict() == sample_metadata_dict # Ensure it used the init metadata
+    assert synthesizer.model is not None
+
+
+def test_fit_model_metadata_arg_overrides_init_metadata(sample_data, sample_metadata_dict, caplog):
+    """Test fit(metadata_dict=...) overrides metadata from __init__."""
+    init_metadata = sample_metadata_dict.copy() # Original metadata for init
+
+    # Create a different metadata for the fit method
+    fit_specific_metadata_obj = SingleTableMetadata()
+    fit_specific_metadata_obj.add_column(column_name='age', sdtype='numerical', PII=True) # Mark age as PII
+    fit_specific_metadata_obj.add_column(column_name='income', sdtype='numerical')
+    fit_specific_metadata_obj.add_column(column_name='city', sdtype='categorical')
+    fit_specific_metadata_dict = fit_specific_metadata_obj.to_dict()
+
+    synthesizer = PopulationSynthesizer(metadata_dict=init_metadata)
+
+    with caplog.at_level(logging.INFO):
+        synthesizer.fit(sample_data, metadata_dict=fit_specific_metadata_dict)
+
+    assert "Using metadata provided to fit() method." in caplog.text
+    # This also implies "Overriding instance metadata..." if init_metadata was non-empty,
+    # but the key is that fit_specific_metadata_dict is what's used.
+    assert synthesizer.metadata.to_dict() == fit_specific_metadata_dict
+    assert synthesizer.metadata.columns['age'].get('PII') is True # Check the override took effect
+    assert synthesizer.model is not None
+
+
+def test_fit_model_logs_fitting_messages(sample_data, caplog): # Renamed from test_fit_model_logs_messages
+    """Test that fitting the model logs appropriate fitting stage messages."""
     synthesizer = PopulationSynthesizer()
     with caplog.at_level(logging.INFO):
         synthesizer.fit(sample_data)
 
-    assert "Fitting SDV model..." in caplog.text
+    assert "Fitting SDV model (FAST_ML)..." in caplog.text # Includes model name now
     assert "SDV model fitting complete." in caplog.text
 
-def test_fit_model_with_explicit_metadata(sample_data, sample_metadata_dict):
-    """Test fitting the model with explicitly provided metadata."""
-    synthesizer = PopulationSynthesizer()
-    synthesizer.fit(sample_data, metadata_dict=sample_metadata_dict)
+
+def test_fit_model_with_explicit_metadata_passed_to_fit(sample_data, sample_metadata_dict, caplog): # Renamed
+    """Test fitting the model with metadata explicitly passed to fit() method."""
+    synthesizer = PopulationSynthesizer() # No metadata at init
+    with caplog.at_level(logging.INFO):
+        synthesizer.fit(sample_data, metadata_dict=sample_metadata_dict)
+
+    assert "Using metadata provided to fit() method." in caplog.text
     assert synthesizer.model is not None
-    # Verify the used metadata is the one provided
-    assert synthesizer.metadata.to_dict()['columns']['age'] == sample_metadata_dict['columns']['age']
-    assert synthesizer.metadata.to_dict()['columns']['city'] == sample_metadata_dict['columns']['city']
-    assert synthesizer.metadata.primary_key == 'id'
+    assert synthesizer.metadata.to_dict() == sample_metadata_dict
 
 
 def test_fit_model_with_empty_data():

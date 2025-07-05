@@ -457,5 +457,21 @@ This file logs actions, decisions, and observations made by the Jules agent whil
     *   **Documentation:**
         *   `docs/api.md`: Updated `PopulationSynthesizer` docstring for new parameters and supported models.
         *   `docs/usage.md`: Updated Python library and CLI examples for `synthesize` to show `model_name` usage.
+
+*   **Task:** Roadmap V3 - Phase 1, Task 1.5 (SDV Metadata Customization - Review & Refine).
+*   **Action:**
+    *   **Review:** Confirmed current metadata handling logic in `PopulationSynthesizer` (`__init__` and `fit`) and `cli.py` (`synthesize` command with `--metadata-path`) is sound and follows desired precedence (CLI path -> `__init__` dict -> `fit()` dict -> auto-detect). No code changes to this logic were deemed necessary.
+    *   **Test Enhancement (`tests/test_population_generator.py`):**
+        *   `test_fit_model_default_uses_autodetect`: Ensured it checks for auto-detection log.
+        *   `test_fit_model_uses_metadata_from_init`: Confirmed it checks that `__init__` metadata is used if `fit` gets no metadata.
+        *   `test_fit_model_metadata_arg_overrides_init_metadata`: Ensured this clearly shows `fit()` metadata overriding `__init__` metadata.
+        *   `test_fit_model_with_explicit_metadata_passed_to_fit`: Renamed and clarified.
+    *   **Test Enhancement (`tests/test_cli.py`):**
+        *   `test_synthesize_success_with_metadata_file`: Corrected assertion for `mock_synthesizer_class.assert_called_once_with` to include `model_kwargs={}`.
+        *   `test_synthesize_success_with_model_name_option`: Corrected assertion for `mock_synthesizer_class.assert_called_once_with` to include `model_kwargs={}`.
+        *   Added `test_synthesize_cli_no_metadata_passed_to_synthesizer` to ensure `metadata_dict=None` is passed to `PopulationSynthesizer` if `--metadata-path` is omitted in CLI.
+    *   **Documentation Clarification:**
+        *   `docs/api.md`: Clarified metadata precedence in `PopulationSynthesizer.fit()` docstring.
+        *   `docs/usage.md`: Added comments in Python examples about metadata auto-detection. Updated 'Advanced Usage' section to accurately describe all ways to provide metadata (init, fit, CLI path).
 ---
 ```

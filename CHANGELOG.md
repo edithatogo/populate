@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     *   Updated tests for `PopulationSynthesizer` to cover model selection and basic fitting with different models.
     *   Updated CLI tests for `synthesize` to include the `--model-name` option.
     *   Documentation (`docs/api.md`, `docs/usage.md`) updated to reflect this new feature. (Roadmap V3 - Task 1.4)
+
+### Changed
+*   **SDV Metadata Handling:**
+    *   Reviewed and confirmed existing metadata handling logic in `PopulationSynthesizer` and CLI for providing metadata via `__init__`, `fit()`, or file path.
+    *   Enhanced tests in `test_population_generator.py` and `test_cli.py` to more comprehensively cover different metadata provision scenarios and precedence.
+    *   Clarified documentation in `docs/api.md` and `docs/usage.md` regarding metadata precedence and usage. (Roadmap V3 - Task 1.5)
 *   **Command-Line Interface (CLI):**
     *   Added `click` dependency.
     *   Created `src/synthetic_population_generator/cli.py` with a main `populate` command group.

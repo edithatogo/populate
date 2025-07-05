@@ -94,14 +94,14 @@ Allows selection from supported SDV single-table synthesizers.
 
 *   `fit(data: pd.DataFrame, metadata_dict: dict = None)`
     *   Fits an SDV model to the provided `data`.
-    *   Metadata handling:
-        1.  If `metadata_dict` is provided to this method, it's used.
-        2.  Else, if metadata was provided during `__init__`, that's used.
-        3.  Else, metadata is detected from the `data` using `self.metadata.detect_from_dataframe(data)`.
-    *   The `self.metadata` attribute is updated with the metadata actually used for fitting.
+    *   Metadata handling priority:
+        1.  If `metadata_dict` is provided directly to this `fit()` method, it will be used.
+        2.  Else, if `metadata_dict` was provided to the `PopulationSynthesizer` during its `__init__` (and thus `self.metadata` has columns), that `self.metadata` will be used.
+        3.  Else (no metadata provided at `__init__` or `fit`), metadata will be auto-detected from the input `data` using `SingleTableMetadata.detect_from_dataframe()`.
+    *   The `self.metadata` attribute of the synthesizer instance is updated to reflect the metadata that was actually used for fitting (whether provided or auto-detected).
     *   **Parameters:**
         *   `data` (pd.DataFrame): The input Pandas DataFrame to fit the model on. Must not be empty.
-        *   `metadata_dict` (dict, optional): An SDV metadata dictionary to use specifically for this fit operation. Overrides any metadata set during initialization.
+        *   `metadata_dict` (dict, optional): An SDV metadata dictionary. If provided here, it takes precedence over any metadata set during `__init__`. If `None`, the synthesizer will use metadata from `__init__` or auto-detect.
     *   **Raises:** `ValueError` if input `data` is empty.
 
 *   `sample(num_rows: int) -> pd.DataFrame`
