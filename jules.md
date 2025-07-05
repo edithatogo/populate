@@ -757,8 +757,13 @@ This file logs actions, decisions, and observations made by the Jules agent whil
         *   Takes options for seed CSV, multiple constraint CSVs, multiple (comma-separated) constraint key sets, multiple constraint value column names, output file, num_rows, and IPF parameters.
         *   Parses inputs, loads data, calls `IPFSynthesizer`.
     *   Added tests for `synthesize-ipf` in `tests/test_cli.py`.
-*   **Task:** Update Documentation for IPF.
+*   **Task:** Roadmap V4 - Phase 1, Task 1.7 (Documentation for IPF): Update Documentation for IPF.
     *   `docs/api.md`: Documented `IPFSynthesizer`.
     *   `docs/usage.md`: Added section for `populate synthesize-ipf` CLI command.
+
+*   **Task:** Roadmap V4 - Phase 1, Task 1.3 (Review & Doc for `data_ingestion` for aggregate tables)
+*   **Action:**
+    *   Reviewed `StatsNZAPIClient` and `populate fetch-data` CLI. Confirmed suitability for downloading aggregate tables for IPF. No code changes needed for this specific use case.
+    *   Updated `docs/usage.md` by adding a new workflow example: "Generating a Population with IPF using StatsNZ Aggregate Data". This section details using `fetch-data` to get constraint tables and then using them with `synthesize-ipf`.
 ---
 ```

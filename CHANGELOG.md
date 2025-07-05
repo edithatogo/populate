@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     *   Significant strategic pivot based on user feedback: short-term focus is now on generating microdata from **aggregate data tables** (e.g., from StatsNZ) and user-defined parameters/distributions, likely using **Iterative Proportional Fitting (IPF)**.
     *   The existing SDV-based microdata synthesis capabilities are now considered secondary for the immediate term, potentially for generating seed microdata for IPF or for advanced attribute enhancement on an IPF-generated base population.
     *   Updated `roadmap.md` to **Roadmap V4**, reflecting this new strategy. Key elements include phases for IPF engine research/implementation, parameter-driven seed generation (using SDV), multi-constraint IPF, cohort analysis integration, and then advanced SDV integration, evaluation, and packaging.
-    *   Logged this pivot and new strategy outline in `jules.md`.
+    *   Logged this pivot and new strategy outline in `jules.md`. # This was part of a previous "Changed" entry, moved to a new one below for clarity.
 *   **IPF Engine Research Planning & Custom IPF Design:**
     *   Defined key research questions and decision criteria for evaluating `populationsim` or other IPF libraries.
     *   Conducted a simulated evaluation of `populationsim` and, due to lack of specific library details, made a preliminary decision to proceed with a custom IPF implementation.
@@ -33,9 +33,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     *   Added `populate synthesize-ipf` command to `cli.py` for using `IPFSynthesizer`.
     *   Supports multiple constraint tables and flexible key mapping via CLI options.
     *   Added tests for the new CLI command in `tests/test_cli.py`. (Roadmap V4 - Part of Task 1.4 of new plan)
-*   **Documentation for IPF:**
+*   **Documentation for IPF & Data Ingestion for IPF:**
     *   Documented `IPFSynthesizer` in `docs/api.md`.
-    *   Added usage instructions for `populate synthesize-ipf` in `docs/usage.md`, including a conceptual workflow for fetching aggregate data for constraints. (Roadmap V4 - Part of Task 1.7 of new plan)
+    *   Added usage instructions for `populate synthesize-ipf` in `docs/usage.md`.
+    *   Added a workflow example in `docs/usage.md` on using `populate fetch-data` to acquire aggregate tables from StatsNZ for IPF constraints. (Roadmap V4 - Tasks 1.3 and 1.7)
+
 
 ### Deprecated
 *   N/A
