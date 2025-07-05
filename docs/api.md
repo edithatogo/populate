@@ -1,0 +1,128 @@
+# API Reference
+
+This section provides detailed documentation for the modules, classes, and functions in the `synthetic-population-generator` project.
+
+## `src.synthetic_population_generator.data_loader`
+
+This module is responsible for fetching and loading data from the Statistics NZ (StatsNZ) OData API.
+
+### Class `StatsNZAPIClient`
+
+```python
+StatsNZAPIClient(api_key: str = None, session: requests.Session = None)
+```
+
+Client to interact with the StatsNZ OData API (`https://api.stats.govt.nz/opendata/v1`).
+
+**Parameters:**
+
+*   `api_key` (str, optional): The API key (Ocp-Apim-Subscription-Key) for authenticated access. Defaults to `None`.
+*   `session` (requests.Session, optional): A `requests.Session` object to use for making HTTP requests. If `None`, a new session is created internally. Useful for custom session configurations (e.g., proxies, retries).
+
+**Attributes:**
+
+*   `STATS_NZ_ODATA_API_BASE_URL` (str): The base URL for the StatsNZ OData API.
+*   `headers` (dict): HTTP headers used for requests, including the API key if provided.
+*   `session` (requests.Session): The session object used for requests.
+
+**Methods:**
+
+*   `list_collections() -> list`
+    *   Attempts to list available collections (datasets) from the OData service root URL.
+    *   **Note:** The reliability of this method depends on the OData service's implementation at its root. For a definitive list of queryable collections (EntitySets), inspecting the `$metadata` document (`<base_url>/$metadata`) is recommended.
+    *   **Returns:** `list` of dictionaries, where each dictionary might represent a collection (e.g., containing `name`, `kind`, `url`). Returns an empty list if unsuccessful or the format is not as expected.
+    *   **Raises:** `requests.exceptions.HTTPError` if the API request fails; `ValueError` if JSON decoding fails.
+
+*   `get_data_from_collection(collection_name: str, odata_query_params: dict = None) -> pd.DataFrame`
+    *   Fetches data from a specific OData collection (EntitySet). Handles OData pagination using `@odata.nextLink`.
+    *   **Parameters:**
+        *   `collection_name` (str): The name of the OData collection (e.g., "DPEEstimatesAndProjections"). This **must** be a valid name found from the service's `$metadata` document.
+        *   `odata_query_params` (dict, optional): OData query parameters such as `$filter`, `$select`, `$top`, `$skip`, `$orderby`. Example: `{"$top": "10", "$filter": "Year eq 2023"}`. It is highly recommended to use `$top` and/or `$filter` for large datasets to avoid fetching excessive amounts of data.
+    *   **Returns:** `pd.DataFrame` containing the data from the collection. Returns an empty DataFrame if no data is found matching the query or if the collection is empty.
+    *   **Raises:**
+        *   `ValueError`: If `collection_name` is not provided, or if the OData response format is unexpected (e.g., 'value' field is not a list).
+        *   `requests.exceptions.HTTPError`: If an API request fails (e.g., 404 if collection not found, 401/403 for auth issues, 500 for server errors).
+
+---
+
+## `src.synthetic_population_generator.population_generator`
+
+This module handles the generation of synthetic populations using the SDV (Synthetic Data Vault) library.
+
+### Class `PopulationSynthesizer`
+
+```python
+PopulationSynthesizer(metadata_dict: dict = None)
+```
+
+A wrapper around SDV to fit models and generate synthetic data. Currently uses `sdv.lite.SingleTablePreset(name='FAST_ML')` by default.
+
+**Parameters:**
+
+*   `metadata_dict` (dict, optional): A dictionary defining the metadata for the table, conforming to SDV's `SingleTableMetadata` structure. If `None`, metadata will be inferred from data during the `fit()` operation using `metadata.detect_from_dataframe()`. If provided during initialization, this metadata will be used by default in `fit()` unless overridden there.
+
+**Attributes:**
+
+*   `model`: The fitted SDV model object (e.g., an instance of `SingleTablePreset`). `None` until `fit()` is successfully called.
+*   `metadata` (sdv.metadata.SingleTableMetadata): The metadata object associated with the data and model.
+
+**Methods:**
+
+*   `fit(data: pd.DataFrame, metadata_dict: dict = None)`
+    *   Fits an SDV model to the provided `data`.
+    *   Metadata handling:
+        1.  If `metadata_dict` is provided to this method, it's used.
+        2.  Else, if metadata was provided during `__init__`, that's used.
+        3.  Else, metadata is detected from the `data` using `self.metadata.detect_from_dataframe(data)`.
+    *   The `self.metadata` attribute is updated with the metadata actually used for fitting.
+    *   **Parameters:**
+        *   `data` (pd.DataFrame): The input Pandas DataFrame to fit the model on. Must not be empty.
+        *   `metadata_dict` (dict, optional): An SDV metadata dictionary to use specifically for this fit operation. Overrides any metadata set during initialization.
+    *   **Raises:** `ValueError` if input `data` is empty.
+
+*   `sample(num_rows: int) -> pd.DataFrame`
+    *   Generates synthetic samples from the fitted model.
+    *   **Parameters:**
+        *   `num_rows` (int): The number of synthetic rows (records) to generate.
+    *   **Returns:** `pd.DataFrame` containing the synthetic population.
+    *   **Raises:** `RuntimeError` if the model has not been fitted yet (i.e., `fit()` has not been called or failed).
+
+*   `get_metadata() -> dict`
+    *   Returns the metadata that was used or detected during the most recent successful `fit()` process.
+    *   **Returns:** `dict` representing the SDV `SingleTableMetadata` in dictionary format.
+
+---
+
+## `src.synthetic_population_generator.utils`
+
+This module contains utility functions for the project.
+
+### Function `setup_logging`
+
+```python
+setup_logging(level=logging.INFO)
+```
+
+Sets up basic application-wide logging to standard output.
+
+**Parameters:**
+
+*   `level` (int, optional): The logging level (e.g., `logging.INFO`, `logging.DEBUG`). Defaults to `logging.INFO`. Messages at this level and higher will be output.
+
+### Function `load_config`
+
+```python
+load_config(config_path="config.yaml") -> dict
+```
+
+(Placeholder) Intended to load configuration from a YAML file. **Currently not implemented** and returns an empty dictionary with a log warning.
+
+**Parameters:**
+
+*   `config_path` (str, optional): Path to the configuration file. Defaults to `"config.yaml"`.
+*   **Returns:** `dict` (currently an empty dictionary).
+
+---
+
+*This API reference will be updated as the project evolves and new features are added.*
+```

@@ -1,0 +1,294 @@
+# Usage Guide
+
+This guide explains how to install and use the Synthetic Population Generator.
+
+## Installation
+
+### Prerequisites
+
+*   Python 3.8+
+*   pip (Python package installer)
+*   Git
+
+### Steps
+
+1.  **Clone the repository:**
+    ```bash
+    git clone https://github.com/your-username/synthetic-population-generator.git # Replace with your actual repository URL
+    cd synthetic-population-generator
+    ```
+
+2.  **Create and activate a virtual environment (recommended):**
+    ```bash
+    python -m venv venv
+    source venv/bin/activate  # On Windows: venv\Scripts\activate
+    ```
+
+3.  **Install dependencies:**
+    ```bash
+    pip install -r requirements.txt
+    ```
+    For development, also install development dependencies:
+    ```bash
+    pip install -r requirements-dev.txt
+    ```
+
+## Basic Workflow
+
+The core functionality involves two main steps:
+1.  **Loading data:** Fetching data from the Statistics NZ OData API.
+2.  **Generating a synthetic population:** Using the fetched data to train an SDV model and sample synthetic data.
+
+---
+
+### Step 1: Load Data from Statistics NZ OData API
+
+The `StatsNZAPIClient` in `src.synthetic_population_generator.data_loader` is used to interact with the StatsNZ OData API (`https://api.stats.govt.nz/opendata/v1`).
+
+**Important Considerations:**
+
+*   **API Key:** Some datasets on the StatsNZ OData API might require an API key (`Ocp-Apim-Subscription-Key`). You'll need to obtain this from StatsNZ if necessary.
+*   **Collection Name:** You must identify the correct **collection name** (EntitySet name) for the dataset you want to query. This information can typically be found by:
+    *   Exploring the StatsNZ data portal (Tatauranga Aotearoa).
+    *   Inspecting the OData service's metadata document, usually available at `https://api.stats.govt.nz/opendata/v1/$metadata`.
+*   **OData Query Parameters:** For large datasets, it's crucial to use OData query parameters like `$top` (to limit records), `$filter` (to specify conditions), and `$select` (to choose specific columns) to manage the amount of data retrieved.
+
+```python
+# In your script:
+from src.synthetic_population_generator.data_loader import StatsNZAPIClient
+from src.synthetic_population_generator.utils import setup_logging
+import logging
+import pandas as pd
+
+# Setup logging to see informational messages from the client
+setup_logging(logging.INFO)
+logger = logging.getLogger(__name__)
+
+# Initialize the client
+# If you have an API key, provide it:
+# nz_client = StatsNZAPIClient(api_key="YOUR_STATS_NZ_API_KEY")
+nz_client = StatsNZAPIClient() # For datasets not requiring a key
+
+# --- Discovering Collection Names (Conceptual) ---
+# The client has a `list_collections()` method, but its success depends on the API's root endpoint structure.
+# It's generally more reliable to find collection names from the $metadata document.
+# try:
+#     logger.info("Attempting to list available collections from API root...")
+#     collections = nz_client.list_collections()
+#     if collections:
+#         logger.info("Found collections/entities:")
+#         for coll in collections:
+#             logger.info(f"  Name: {coll.get('name')}, URL: {coll.get('url')}")
+#     else:
+#         logger.info(f"No collections listed at root. Check $metadata: {nz_client.STATS_NZ_ODATA_API_BASE_URL}/$metadata")
+# except Exception as e:
+#     logger.error(f"Error listing collections: {e}")
+# -------------------------------------------------
+
+# --- Fetching Data from a Specific Collection ---
+# !!! REPLACE "DPEEstimatesAndProjections" with a valid collection name found from $metadata !!!
+COLLECTION_NAME = "DPEEstimatesAndProjections" # Example: Demographic Projection Estimates
+
+# Define OData query parameters (highly recommended)
+odata_params = {
+    "$top": "50",                               # Get the first 50 records for this example
+    # "$filter": "Year eq 2022 and Sex eq 'Total'", # Example: Filter by year and sex
+    # "$select": "Year,Age,PopulationCount,Region"  # Example: Select specific columns
+}
+
+logger.info(f"Attempting to fetch data from collection: '{COLLECTION_NAME}' with params: {odata_params}")
+try:
+    real_data_df = nz_client.get_data_from_collection(
+        collection_name=COLLECTION_NAME,
+        odata_query_params=odata_params
+    )
+    if not real_data_df.empty:
+        logger.info(f"Successfully fetched {len(real_data_df)} rows from '{COLLECTION_NAME}'.")
+        print("\nSample of fetched data:")
+        print(real_data_df.head())
+    else:
+        logger.warning(f"No data returned from '{COLLECTION_NAME}'. "
+                       "Check collection name, parameters, and if an API key is needed.")
+except requests.exceptions.HTTPError as he:
+    logger.error(f"HTTP Error fetching data: {he.response.status_code} - {he.response.text[:200]}")
+except Exception as e:
+    logger.error(f"An unexpected error occurred: {e}", exc_info=True)
+
+# If data fetching failed or returned empty, create a placeholder for subsequent steps
+if 'real_data_df' not in locals() or real_data_df.empty:
+    logger.warning("Using placeholder data for demonstration as data fetching was not successful.")
+    real_data_df = pd.DataFrame({
+        'age': [25, 30, 22, 45, 33, 50, 28, 35, 40, 29],
+        'income': [50000, 60000, 45000, 90000, 75000, 120000, 55000, 80000, 100000, 62000],
+        'education_level': ['Bachelors', 'Masters', 'High School', 'PhD', 'Bachelors', 'Masters', 'Bachelors', 'PhD', 'Masters', 'Bachelors']
+    })
+    print("\nUsing sample placeholder data:")
+    print(real_data_df.head())
+
+```
+
+---
+
+### Step 2: Generate Synthetic Population
+
+Once you have your data in a Pandas DataFrame (from StatsNZ or another source), use the `PopulationSynthesizer` from `src.synthetic_population_generator.population_generator`.
+
+```python
+# Assuming real_data_df is loaded as shown above
+from src.synthetic_population_generator.population_generator import PopulationSynthesizer
+
+if real_data_df.empty:
+    logger.error("Input data (real_data_df) is empty. Cannot proceed with synthesis.")
+else:
+    logger.info("\n--- Synthetic Population Generation ---")
+    # Initialize the synthesizer
+    synthesizer = PopulationSynthesizer()
+
+    # Fit the model to your data.
+    # SDV will attempt to auto-detect metadata (column types, etc.).
+    # You can also provide explicit metadata if needed (see docs/api.md and SDV documentation).
+    try:
+        logger.info("Fitting the SDV model to the fetched data...")
+        synthesizer.fit(real_data_df) # Auto-detects metadata
+        logger.info("SDV model fitting complete.")
+        logger.debug(f"Detected/used metadata: {synthesizer.get_metadata()}")
+
+        # Generate a synthetic population of a desired size
+        num_synthetic_rows = 100 # Generate 100 synthetic individuals
+        logger.info(f"Generating {num_synthetic_rows} synthetic individuals...")
+        synthetic_df = synthesizer.sample(num_rows=num_synthetic_rows)
+
+        logger.info("Synthetic population generated successfully:")
+        print(synthetic_df.head())
+        # print(f"\nGenerated {len(synthetic_df)} synthetic rows with {len(synthetic_df.columns)} columns.")
+
+        # Optional: Save the synthetic data
+        # synthetic_df.to_csv("synthetic_population_output.csv", index=False)
+        # logger.info("Synthetic data saved to synthetic_population_output.csv")
+
+    except ValueError as ve:
+        logger.error(f"ValueError during synthesis: {ve}")
+    except RuntimeError as re:
+        logger.error(f"RuntimeError during synthesis: {re}")
+    except Exception as e:
+        logger.error(f"An unexpected error occurred during synthesis: {e}", exc_info=True)
+```
+
+---
+### Example Script (`run_full_example.py`)
+
+You can combine these steps into a script. Create a file named `run_full_example.py` in the project root:
+
+```python
+# run_full_example.py
+import pandas as pd
+import logging
+import requests # For specific exception handling
+
+from src.synthetic_population_generator.data_loader import StatsNZAPIClient
+from src.synthetic_population_generator.population_generator import PopulationSynthesizer
+from src.synthetic_population_generator.utils import setup_logging
+
+def main():
+    # Setup logging to see informational messages
+    setup_logging(logging.INFO) # Use logging.DEBUG for more verbosity
+    logger = logging.getLogger(__name__)
+
+    logger.info("--- Starting Synthetic Population Generation Example ---")
+
+    # --- Step 1: Load Data from StatsNZ ---
+    logger.info("\n--- Stage 1: Data Loading ---")
+    nz_client = StatsNZAPIClient() # Add api_key="YOUR_KEY" if needed
+
+    # !!! CRITICAL: Replace with a valid collection name from StatsNZ OData $metadata !!!
+    # Example: "DPEEstimatesAndProjections", "BenefitFactSheets", etc.
+    # Check https://api.stats.govt.nz/opendata/v1/$metadata
+    COLLECTION_NAME = "DPEEstimatesAndProjections" # <<< MUST BE VERIFIED AND VALID
+
+    odata_params = {
+        "$top": "200", # Fetch a small sample for the example
+        # Add $filter or $select as needed for the chosen COLLECTION_NAME
+        # Example: "$filter": "Dim_Time_GenericKey eq '2023M06'"
+    }
+
+    real_data_df = pd.DataFrame() # Initialize empty DataFrame
+
+    logger.info(f"Attempting to fetch data from StatsNZ collection: '{COLLECTION_NAME}' with params: {odata_params}")
+    try:
+        real_data_df = nz_client.get_data_from_collection(
+            collection_name=COLLECTION_NAME,
+            odata_query_params=odata_params
+        )
+        if not real_data_df.empty:
+            logger.info(f"Successfully fetched {len(real_data_df)} rows from '{COLLECTION_NAME}'.")
+            logger.debug(f"Fetched data sample:\n{real_data_df.head()}")
+        else:
+            logger.warning(f"No data returned from '{COLLECTION_NAME}'.")
+    except requests.exceptions.HTTPError as he:
+        logger.error(f"HTTP Error during data fetching: {he.response.status_code} - {he.response.text[:200]}...")
+        if he.response.status_code == 404:
+             logger.error(f"Collection '{COLLECTION_NAME}' not found. Please verify the name against $metadata.")
+        elif he.response.status_code in [401, 403]:
+             logger.error("Authentication/Authorization error. Does this collection require an API key?")
+    except Exception as e:
+        logger.error(f"An unexpected error occurred during data fetching: {e}", exc_info=True)
+
+    if real_data_df.empty:
+        logger.error("Data fetching failed or returned no data. Cannot proceed with synthesis based on API data.")
+        logger.info("Consider using a local CSV or placeholder data if API access is an issue.")
+        # Example: real_data_df = pd.read_csv("my_local_data.csv")
+        return # Exit if no data
+
+    # --- Step 2: Generate Synthetic Population ---
+    logger.info("\n--- Stage 2: Synthetic Population Generation ---")
+    synthesizer = PopulationSynthesizer()
+
+    try:
+        logger.info("Fitting the SDV model to the fetched data...")
+        synthesizer.fit(real_data_df)
+        logger.info("SDV model fitting complete.")
+        logger.debug(f"SDV Metadata used/detected: {synthesizer.get_metadata()}")
+
+        num_synthetic_rows = 500
+        logger.info(f"Generating {num_synthetic_rows} synthetic individuals...")
+        synthetic_df = synthesizer.sample(num_rows=num_synthetic_rows)
+
+        logger.info(f"Synthetic population generated successfully ({len(synthetic_df)} rows).")
+        logger.info(f"Sample of synthetic data:\n{synthetic_df.head()}")
+
+        # To save the output:
+        # output_filename = f"synthetic_data_{COLLECTION_NAME}.csv"
+        # synthetic_df.to_csv(output_filename, index=False)
+        # logger.info(f"Synthetic data saved to {output_filename}")
+
+    except Exception as e:
+        logger.error(f"An error occurred during synthetic data generation: {e}", exc_info=True)
+
+    logger.info("\n--- Example Finished ---")
+
+if __name__ == "__main__":
+    main()
+```
+
+**To run this example:**
+1.  Save the code above as `run_full_example.py` in the root of your project.
+2.  **Crucially, update `COLLECTION_NAME`** in the script to a valid collection name you have identified from the StatsNZ OData API.
+3.  Ensure your virtual environment is active and dependencies are installed.
+4.  Run from the terminal: `python run_full_example.py`.
+
+---
+
+## Advanced Usage
+
+*   **Customizing SDV Models:** The `PopulationSynthesizer` currently uses SDV's `SingleTablePreset(name='FAST_ML')`. You can modify `population_generator.py` to:
+    *   Use other SDV synthesizers (e.g., `GaussianCopulaSynthesizer`, `CTGAN`, `TVAE`).
+    *   Allow selection of synthesizers or passing custom model parameters.
+*   **Explicit Metadata:** Provide accurate metadata to SDV for better results. This can be done when initializing `PopulationSynthesizer` or in its `fit` method. Refer to the [SDV Metadata Documentation](https://sdv.dev/SDV/user_guides/metadata/index.html).
+*   **Data Cleaning:** Always inspect and clean your input data before feeding it to SDV.
+*   **Evaluation:** Use SDV's evaluation framework (`sdv.evaluation.evaluate`) or other statistical methods to assess the quality and utility of the generated synthetic data.
+
+## Next Steps
+
+*   Refer to the [API Documentation (api.md)](api.md) for details on modules and classes.
+*   Check the project's [Roadmap (roadmap.md)](roadmap.md) for planned features.
+```
