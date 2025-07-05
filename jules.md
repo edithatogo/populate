@@ -361,5 +361,26 @@ This file logs actions, decisions, and observations made by the Jules agent whil
         *   Adding advanced SDV features (constraints, evaluation).
         *   Preparing for distribution (PyPI packaging).
     *   Successfully overwrote `roadmap.md` with this new content.
+
+*   **User Feedback (Post-Roadmap v2 Submission / Start of New Plan):**
+    *   **New Core Requirement:** Ability to compare more than one population, and also to compare cohorts within a population by simulating cohorts differently (e.g., people with heart disease having different baseline characteristics).
+    *   **Implications & Discussion Points:**
+        *   **Comparing Multiple Populations:** This implies needing to generate and potentially save/manage multiple distinct synthetic populations. The CLI would need to support this (e.g., different output names/locations). Evaluation tools become more critical for comparing these populations.
+        *   **Simulating & Comparing Cohorts Differently:**
+            *   *Option 1 (Post-hoc Analysis):* Generate a single large synthetic population, then filter it to identify and analyze cohorts. This is simpler for generation but doesn't allow simulating the cohort *differently* from the outset.
+            *   *Option 2 (Conditional Synthesis):* Leverage SDV's conditional sampling capabilities if models support it effectively. This would allow generating data conditional on certain characteristics (e.g., `generate where heart_disease=True`). This was exploratory in Roadmap v2 (task 3.3) but now becomes a **High Priority Core Feature**.
+            *   *Option 3 (Separate Cohort Modeling):* Filter the *real* data to isolate a specific cohort, train a separate SDV model on this cohort's data, and then do the same for other cohorts or the remainder of the population. The final synthetic population would be a combination of these separately generated synthetic cohorts. This allows distinct simulation characteristics for each.
+        *   **Roadmap Impact (General):**
+            *   SDV Model Selection (Roadmap v2 - 1.4) and Metadata Customization (1.5) become more crucial, as different cohorts might benefit from different models or metadata.
+            *   Evaluation & Reporting (Roadmap v2 - 3.2) needs to be flexible for cohort-specific evaluations.
+            *   New CLI commands or API methods would be needed to manage cohort definitions, support separate cohort modeling workflows, or trigger conditional synthesis.
+            *   Data slicing/filtering utilities in `utils.py` or a `preprocessing.py` module gain importance.
+    *   **Additional Feature Ideas (from Jules, acknowledged by user):**
+        *   **Scenario Management/Experiment Tracking:** For managing multiple runs, configurations, and results (potentially using existing tools like MLflow).
+        *   **Visualization for Comparison:** Wrappers or utilities for `matplotlib`, `seaborn`, `plotly` to compare distributions (real vs. synth cohorts, cohort vs. cohort, pop vs. pop).
+        *   **Sensitivity Analysis Tools:** To assess the impact of parameter changes.
+        *   **Data Export Flexibility:** Support for formats like Parquet, SQLite.
+    *   **Guiding Principle Confirmed:** Leverage existing libraries for these additional features where possible, avoiding building from scratch unless a clear advantage exists.
+    *   **Decision:** Proceed to revise `roadmap.md` again (to create Roadmap v3) to deeply integrate cohort analysis and these new feature considerations.
 ---
 ```

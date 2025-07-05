@@ -8,13 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-*   **Project Review and New Roadmap:**
-    *   Conducted a comprehensive project review covering structure, code, features, tooling, docs, and tests.
-    *   Developed a new detailed project roadmap (`roadmap.md`) outlining phases for enhancing usability, core SDV capabilities, documentation, advanced synthesis features, and packaging.
-*   All items from `0.1.0-alpha.1` are included.
+*   N/A (New changes will go here for the next version)
 
 ### Changed
-*   Updated `roadmap.md` with a new detailed multi-phase plan.
+*   **Roadmap V3:** Revised `roadmap.md` to incorporate new core requirements for cohort-based analysis and comparison, and to integrate other discussed features like scenario management and visualization support. Roadmap re-phased to prioritize these.
+*   The previous "Unreleased" section detailing Roadmap V2 development is now part of `0.1.0-alpha.2`.
 
 ### Deprecated
 *   N/A
@@ -27,6 +25,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 *   N/A
+
+## [0.1.0-alpha.2] - 2024-07-30
+### Added
+*   **Project Review and New Roadmap (v2):**
+    *   Conducted a comprehensive project review.
+    *   Developed a new detailed project roadmap (`roadmap.md` v2).
+*   All items from `0.1.0-alpha.1` are included.
+
+### Changed
+*   Updated `roadmap.md` with the v2 multi-phase plan.
+
 
 ## [0.1.0-alpha.1] - 2024-07-30
 
