@@ -382,5 +382,17 @@ This file logs actions, decisions, and observations made by the Jules agent whil
         *   **Data Export Flexibility:** Support for formats like Parquet, SQLite.
     *   **Guiding Principle Confirmed:** Leverage existing libraries for these additional features where possible, avoiding building from scratch unless a clear advantage exists.
     *   **Decision:** Proceed to revise `roadmap.md` again (to create Roadmap v3) to deeply integrate cohort analysis and these new feature considerations.
+
+## Session: 2024-07-30 (Further Continued)
+
+*   **Task:** Roadmap V3 - Phase 1, Task 1.1: Refactor `PopulationSynthesizer` Logging.
+*   **Action:**
+    *   Modified `src/synthetic_population_generator/population_generator.py`.
+    *   Added `import logging` and initialized `logger = logging.getLogger(__name__)`.
+    *   Replaced `print()` calls in `PopulationSynthesizer.fit()` and `PopulationSynthesizer.sample()` with `logger.info()`.
+    *   Updated the `if __name__ == '__main__':` block to import and call `setup_logging` from `utils.py` and to use `logger.info()` and `logger.debug()` for its own messages, providing a better example.
+*   **Action:** Updated `tests/test_population_generator.py`.
+    *   Added `import logging`.
+    *   Added new tests `test_fit_model_logs_messages` and `test_sample_data_logs_messages` using the `caplog` fixture to assert that the correct messages are logged at INFO level during `fit()` and `sample()` methods respectively.
 ---
 ```

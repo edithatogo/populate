@@ -7,12 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-*   N/A (New changes will go here for the next version)
-
 ### Changed
-*   **Roadmap V3:** Revised `roadmap.md` to incorporate new core requirements for cohort-based analysis and comparison, and to integrate other discussed features like scenario management and visualization support. Roadmap re-phased to prioritize these.
+*   **`PopulationSynthesizer` Logging:** Refactored `PopulationSynthesizer` in `population_generator.py` to use the `logging` module for informational messages instead of `print()`. Updated corresponding tests in `test_population_generator.py` to use `caplog` to verify log outputs. (Roadmap V3 - Task 1.1)
+*   **Roadmap V3:** Revised `roadmap.md` to incorporate new core requirements for cohort-based analysis and comparison, and to integrate other discussed features like scenario management and visualization support. Roadmap re-phased to prioritize these. (This was the last step of the previous plan, now formally logged here).
 *   The previous "Unreleased" section detailing Roadmap V2 development is now part of `0.1.0-alpha.2`.
+
+### Added
+*   N/A (New features will be listed as they are completed in this phase)
 
 ### Deprecated
 *   N/A

@@ -1,9 +1,15 @@
 import pytest
 import pandas as pd
+import logging # Import logging for caplog
 
 # Correct import path based on project structure
 from src.synthetic_population_generator.population_generator import PopulationSynthesizer
 from sdv.metadata import SingleTableMetadata
+
+# Optional: Set a default logging level for tests in this module if needed,
+# or control it via caplog.set_level in specific tests.
+# logging.getLogger('src.synthetic_population_generator.population_generator').setLevel(logging.DEBUG)
+
 
 @pytest.fixture
 def sample_data():
@@ -54,6 +60,15 @@ def test_fit_model(sample_data):
     assert synthesizer.metadata.columns['city']['sdtype'] == 'categorical'
 
 
+def test_fit_model_logs_messages(sample_data, caplog):
+    """Test that fitting the model logs appropriate messages."""
+    synthesizer = PopulationSynthesizer()
+    with caplog.at_level(logging.INFO):
+        synthesizer.fit(sample_data)
+
+    assert "Fitting SDV model..." in caplog.text
+    assert "SDV model fitting complete." in caplog.text
+
 def test_fit_model_with_explicit_metadata(sample_data, sample_metadata_dict):
     """Test fitting the model with explicitly provided metadata."""
     synthesizer = PopulationSynthesizer()
@@ -90,6 +105,22 @@ def test_sample_data(sample_data):
     assert list(synthetic_data.columns) == list(sample_data.columns)
     # Basic check: synthetic data types should match original after fitting
     # SDV might alter types slightly (e.g. int64 to float64 if NaNs are possible)
+
+def test_sample_data_logs_messages(sample_data, caplog):
+    """Test that sampling data logs appropriate messages."""
+    synthesizer = PopulationSynthesizer()
+    synthesizer.fit(sample_data)
+
+    num_samples = 10
+    with caplog.at_level(logging.INFO):
+        synthetic_data = synthesizer.sample(num_rows=num_samples)
+
+    assert f"Generating {num_samples} synthetic samples..." in caplog.text
+    assert "Synthetic data generation complete." in caplog.text
+    assert len(synthetic_data) == num_samples
+
+
+def test_get_metadata(sample_data, sample_metadata_dict):
     # For more robust checks, one might compare distributions or use SDV's evaluation tools.
     for col in sample_data.columns:
         if sample_data[col].dtype == 'object': # Categorical

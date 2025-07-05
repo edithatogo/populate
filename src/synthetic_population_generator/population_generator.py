@@ -2,6 +2,9 @@
 import pandas as pd
 from sdv.lite import SingleTablePreset
 from sdv.metadata import SingleTableMetadata
+import logging
+
+logger = logging.getLogger(__name__)
 
 class PopulationSynthesizer:
     def __init__(self, metadata_dict: dict = None):
@@ -44,9 +47,9 @@ class PopulationSynthesizer:
 
 
         self.model = SingleTablePreset(metadata=current_metadata, name='FAST_ML') # FAST_ML is a good default
-        print("Fitting SDV model...")
+        logger.info("Fitting SDV model...")
         self.model.fit(data)
-        print("SDV model fitting complete.")
+        logger.info("SDV model fitting complete.")
         self.metadata = current_metadata # Store the metadata used for fitting
 
 
@@ -66,9 +69,9 @@ class PopulationSynthesizer:
         if self.model is None:
             raise RuntimeError("Model has not been fitted yet. Call fit() first.")
 
-        print(f"Generating {num_rows} synthetic samples...")
+        logger.info(f"Generating {num_rows} synthetic samples...")
         synthetic_data = self.model.sample(num_rows=num_rows)
-        print("Synthetic data generation complete.")
+        logger.info("Synthetic data generation complete.")
         return synthetic_data
 
     def get_metadata(self) -> dict:
@@ -81,53 +84,64 @@ class PopulationSynthesizer:
         return self.metadata.to_dict()
 
 if __name__ == '__main__':
-    # Example Usage
-    # 1. Create sample data (replace with data from StatsNZAPIClient)
+    # Import for example execution
+    from src.synthetic_population_generator.utils import setup_logging
+
+    # Setup basic logging for the example
+    setup_logging(level=logging.INFO) # Use logging.DEBUG for more detailed SDV messages
+
+    logger.info("--- PopulationSynthesizer Example Start ---")
+    # 1. Create sample data (replace with data from StatsNZAPIClient or other source)
     sample_data_dict = {
+        'user_id': range(1, 11),
         'age': [25, 30, 22, 45, 33, 50, 28, 35, 40, 29],
         'income': [50000, 60000, 45000, 90000, 75000, 120000, 55000, 80000, 100000, 62000],
         'education_level': ['Bachelors', 'Masters', 'High School', 'PhD', 'Bachelors', 'Masters', 'Bachelors', 'PhD', 'Masters', 'Bachelors'],
-        'household_size': [1, 2, 1, 3, 2, 2, 1, 4, 3, 2]
+        'city': ['Auckland', 'Wellington', 'Auckland', 'Christchurch', 'Wellington', 'Auckland', 'Christchurch', 'Wellington', 'Auckland', 'Dunedin']
     }
     sample_df = pd.DataFrame(sample_data_dict)
+    logger.info(f"Sample DataFrame created with {len(sample_df)} rows.")
+    logger.debug(f"Sample Data Head:\n{sample_df.head()}")
 
-    # 2. Define metadata (optional, SDV can auto-detect)
-    # For this example, we'll let SDV detect it.
-    # metadata_input = {
-    #     "columns": {
-    #         "age": {"sdtype": "numerical"},
-    #         "income": {"sdtype": "numerical"},
-    #         "education_level": {"sdtype": "categorical"},
-    #         "household_size": {"sdtype": "numerical"}
-    #     }
-    # }
+    # 2. Define metadata (optional, SDV can auto-detect).
+    #    For this example, we'll let SDV detect it initially.
+    #    Example of explicit metadata:
+    # metadata_input = SingleTableMetadata()
+    # metadata_input.add_column(column_name='user_id', sdtype='id', PII=True)
+    # metadata_input.add_column(column_name='age', sdtype='numerical', computer_representation='Int64')
+    # metadata_input.add_column(column_name='income', sdtype='numerical', computer_representation='Float')
+    # metadata_input.add_column(column_name='education_level', sdtype='categorical')
+    # metadata_input.add_column(column_name='city', sdtype='categorical')
+    # metadata_input.set_primary_key('user_id')
+    # metadata_input_dict = metadata_input.to_dict()
 
     # 3. Initialize and fit the synthesizer
-    synthesizer = PopulationSynthesizer()
-
-    print("Sample Data:")
-    print(sample_df)
+    synthesizer = PopulationSynthesizer() # Using auto-detected metadata for this run
+    # synthesizer = PopulationSynthesizer(metadata_dict=metadata_input_dict) # Using explicit metadata
 
     try:
-        synthesizer.fit(sample_df) # Pass data, metadata will be auto-detected
-        print("\nFitted model metadata:")
-        print(synthesizer.get_metadata())
+        logger.info("Attempting to fit the synthesizer...")
+        synthesizer.fit(sample_df)
+        logger.info("Synthesizer fitting complete.")
+
+        retrieved_metadata = synthesizer.get_metadata()
+        logger.info(f"Fitted model metadata (detected/used):")
+        # Pretty print the metadata dictionary for better readability if complex
+        import json
+        logger.info(json.dumps(retrieved_metadata, indent=2))
 
         # 4. Generate synthetic population
-        synthetic_population = synthesizer.sample(num_rows=100)
-        print("\nGenerated Synthetic Population (first 5 rows):")
-        print(synthetic_population.head())
-
-        # Example of using pre-defined metadata
-        # synthesizer_with_meta = PopulationSynthesizer(metadata_dict=metadata_input)
-        # synthesizer_with_meta.fit(sample_df) # No need to pass metadata_dict again if set in constructor
-        # synthetic_population_2 = synthesizer_with_meta.sample(num_rows=50)
-        # print("\nGenerated Synthetic Population with predefined metadata (first 5 rows):")
-        # print(synthetic_population_2.head())
+        num_synthetic_rows = 50
+        logger.info(f"Attempting to generate {num_synthetic_rows} synthetic samples...")
+        synthetic_population = synthesizer.sample(num_rows=num_synthetic_rows)
+        logger.info(f"Synthetic population generated with {len(synthetic_population)} rows.")
+        logger.info(f"Generated Synthetic Population (first 5 rows):\n{synthetic_population.head()}")
 
     except ValueError as ve:
-        print(f"ValueError: {ve}")
+        logger.error(f"ValueError during synthesis example: {ve}", exc_info=True)
     except RuntimeError as re:
-        print(f"RuntimeError: {re}")
+        logger.error(f"RuntimeError during synthesis example: {re}", exc_info=True)
     except Exception as e:
-        print(f"An unexpected error occurred: {e}")
+        logger.error(f"An unexpected error occurred during synthesis example: {e}", exc_info=True)
+
+    logger.info("--- PopulationSynthesizer Example End ---")
