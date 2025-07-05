@@ -579,5 +579,10 @@ This file logs actions, decisions, and observations made by the Jules agent whil
 
     *   **Ongoing:** General code quality, testing, CI, bug fixing.
     *   **README.md Update:** Needs to be manually updated with project description.
+
+*   **Task:** Draft Roadmap V4 and update `roadmap.md`.
+*   **Action:** Based on the strategy and outline in the previous log entry, a detailed Roadmap V4 has been drafted and written to `roadmap.md`.
+*   **Task:** Update `CHANGELOG.md`.
+*   **Action:** Moved all features developed under the (now old) Roadmap V3 into a new version `0.1.0-alpha.3`. The current `[Unreleased]` section in `CHANGELOG.md` now reflects the strategic pivot and development of Roadmap V4.
 ---
 ```

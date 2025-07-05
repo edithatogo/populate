@@ -1,120 +1,137 @@
-# Project Roadmap: Synthetic Population Generator (PopuLate) - V3
+# Project Roadmap: Synthetic Population Generator (PopuLate) - V4
 
-This roadmap incorporates requirements for cohort-based analysis and other enhancements, building upon previous versions.
+This roadmap reflects a strategic pivot to prioritize Iterative Proportional Fitting (IPF) for generating base microdata from aggregate data, with SDV supporting seed generation and attribute enhancement. Cohort analysis is a key theme.
 
-## Phase 0: Foundation & Initial Setup (Completed)
-*   **[DONE]** Project scaffolding, dependency management, core module placeholders.
-*   **[DONE]** StatsNZ OData client (`data_loader.py`) with collection listing, data fetching, pagination, OData param support, User-Agent, and improved error handling/logging.
-*   **[DONE]** Basic SDV wrapper (`population_generator.py`) using `SingleTablePreset`.
-*   **[DONE]** Unit tests for data loader and population generator, including new client features.
-*   **[DONE]** Tooling (`nox`, `pyproject.toml`) and CI (`GitHub Actions`, Codecov) setup.
-*   **[DONE]** Initial Markdown documentation (`README.md` (content logged), `docs/usage.md`, `docs/api.md`).
-*   **[DONE]** Previous roadmap versions and project review.
-
----
-
-## Phase 1: Core Cohort Capabilities & Enhanced Usability
-*Goal: Implement foundational features for cohort analysis and improve general tool usability.*
-
-*   **1.1. `population_generator.py` Logging Consistency:**
-    *   **Task:** Refactor `PopulationSynthesizer` to use the `logging` module instead of `print()`.
-*   **1.2. Configuration Management (`config.yaml` or `.env`):**
-    *   **Task:** Implement `utils.load_config()` to read API keys, default OData parameters, or preferred collection names from a user-provided file. Test loading.
-*   **1.3. Command-Line Interface (CLI) - Foundational Operations:**
-    *   **Task:** Develop basic CLI structure using `Click` or `Typer`.
-        *   `populate list-collections [--api-key KEY]`: Lists collections from StatsNZ OData.
-        *   `populate fetch-data <collection_name> --output-file <path.csv> [--odata-filter "FILTER"] [--odata-select "SELECT"] [--odata-top N] [--api-key KEY] [--config FILE]`: Fetches data.
-        *   `populate synthesize <input_path.csv> --output-file <synth_path.csv> --num-rows N [--metadata-path meta.json] [--config FILE]`: Basic synthesis.
-*   **1.4. SDV Model Selection in `PopulationSynthesizer` & CLI:**
-    *   **Task:** Modify `PopulationSynthesizer` to accept a `model_name` (e.g., 'FAST_ML', 'GaussianCopula', 'CTGAN') and instantiate the corresponding SDV synthesizer.
-    *   **Task:** Update CLI `synthesize` command with a `--model-name` option. Add relevant model dependencies to `requirements.txt` / `pyproject.toml`.
-*   **1.5. SDV Metadata File Input in `PopulationSynthesizer` & CLI:**
-    *   **Task:** Enhance `PopulationSynthesizer` to load and apply full SDV metadata from a user-supplied JSON file path.
-    *   **Task:** Update CLI `synthesize` command: `--metadata-path <meta.json>` should now accept this full metadata file (superseding simpler individual column metadata if previously planned).
-*   **1.6. Data Filtering Utility for Cohort Preparation:**
-    *   **Task:** Add a utility function in `utils.py` (e.g., `filter_dataframe(df, filter_conditions_dict)`) that takes a DataFrame and a dictionary of filter conditions (e.g., `{"column_name": "value"}` or `{"column_name": [">", 10]}`) and returns a filtered DataFrame.
-    *   **Task:** Add a basic CLI command: `populate filter-data <input.csv> --output <filtered.csv> --conditions '{"col1":"val1", "col2":">10"}'` (conditions as JSON string).
-    *   **Benefit:** Helps users prepare cohort-specific datasets from a larger dataset for separate cohort modeling.
+## Phase 0: Initial Foundation (Completed)
+*   **[DONE]** Project scaffolding, core Python modules (`data_loader`, `population_generator`, `utils`), basic SDV wrapper.
+*   **[DONE]** StatsNZ OData client with error handling, logging, User-Agent.
+*   **[DONE]** Unit tests, tooling (`nox`, `pyproject.toml`), CI (`GitHub Actions`, Codecov).
+*   **[DONE]** Initial Markdown documentation, agent logs, `config.yaml.example`.
+*   **[DONE]** Basic CLI structure (`click`) with `list-collections`, `fetch-data`, `synthesize` (SDV-based), and `filter-data` commands.
+*   **[DONE]** SDV Model Selection in `PopulationSynthesizer` and CLI.
+*   **[DONE]** Configuration management (`config.yaml` for API key, log level).
+*   **[DONE]** Logging consistency refactor for `PopulationSynthesizer`.
+*   **[DONE]** Review and refinement of SDV metadata handling (tests and docs).
+*   **[DONE]** Logging of strategic pivot discussion and this V4 outline in `jules.md`.
 
 ---
 
-## Phase 2: Implementing Cohort Simulation Strategies & Advanced SDV
-*Goal: Enable distinct simulation of cohorts and integrate more advanced SDV features.*
+## Phase 1: Core IPF Workflow & Seed Generation from Parameters
+*Goal: Implement a foundational IPF-based synthesis workflow, addressing the immediate need for generation from aggregate data and parameters (by creating seed data via SDV).*
 
-*   **2.1. Separate Cohort Modeling Workflow Support:**
-    *   **Task:** Design and document a workflow for users to:
-        1.  Filter their real data into cohort-specific CSVs (using `populate filter-data` or manually).
-        2.  Train separate SDV models on each cohort CSV using `populate synthesize` (potentially saving each model).
-        3.  Generate synthetic data for each cohort.
-        4.  (Optional) Combine the synthetic cohort datasets.
-    *   **Task:** Add a utility script or notebook in `examples/` demonstrating this workflow.
-    *   **Task:** (If needed) A CLI command `populate combine-datasets <file1.csv> <file2.csv> ... --output <combined.csv>`.
-*   **2.2. Conditional Synthesis (High Priority):**
-    *   **Task:** Thoroughly investigate SDV's `sample_conditions` method and its applicability with chosen models (e.g., `GaussianCopula`, `CTGAN`).
-    *   **Task:** Implement `sample_conditional(self, conditions: list[sdv.sampling.Condition], num_rows: int)` in `PopulationSynthesizer`.
-    *   **Task:** Add CLI command: `populate synthesize-conditional <input_path.csv> --conditions <conditions.json> --num-rows N --output-file <synth_path.csv> [--model-name NAME] [--metadata-path meta.json]`. (Conditions JSON would define `sdv.sampling.Condition` parameters).
-*   **2.3. Saving and Loading Fitted SDV Models (from previous roadmap):**
-    *   **Task:** Add `save_model(path: str)` and `PopulationSynthesizer.load_model(path: str)` (static method to load) to `PopulationSynthesizer`.
-    *   **Task:** Add CLI commands: `populate save-model` (integrated with `synthesize` or as a separate step if model is trained via API) and `populate sample-from-model <model_path.pkl> --num-rows N --output-file <synth.csv>`.
-*   **2.4. SDV Constraints Integration:**
-    *   **Task:** Allow `PopulationSynthesizer` to accept SDV constraints (e.g., from the metadata dict/file or a separate JSON file).
-    *   **Task:** Update CLI `synthesize` and `synthesize-conditional` to accept `--constraints-path <constraints.json>`.
-
----
-
-## Phase 3: Evaluation, Documentation & User Experience
-*Goal: Provide tools for assessing synthetic data quality (including cohorts) and improve overall documentation and UX.*
-
-*   **3.1. SDV Evaluation & Reporting (with Cohort Focus):**
-    *   **Task:** Add `evaluate_synthetic_data(real_data_df, synthetic_data_df, cohort_column=None, cohort_value=None)` method to `PopulationSynthesizer` or a new `evaluation.py` module.
-        *   If `cohort_column` and `cohort_value` are provided, filter both real and synthetic data to that cohort before evaluation.
-        *   Utilize `sdv.evaluation.evaluate` and potentially other SDV diagnostic tools.
-    *   **Task:** Add CLI command `populate evaluate <real.csv> <synth.csv> [--cohort-column COL] [--cohort-value VAL] [--output-report report.json/html]`.
-*   **3.2. Sphinx Documentation Setup & Deployment (from previous roadmap):**
-    *   **Task:** Initialize Sphinx, configure autodoc, Napoleon, theme. Write content. Deploy to GitHub Pages.
-*   **3.3. User Guide for StatsNZ `$metadata` and Cohort Workflows (expanded):**
-    *   **Task:** Enhance `docs/statsnz_odata_guide.md` (or similar).
-    *   **Task:** Add a new page to docs explaining cohort simulation strategies (separate modeling, conditional synthesis) with examples.
-*   **3.4. Example Gallery (Jupyter Notebooks - expanded for cohorts):**
-    *   **Task:** Add notebooks for:
-        1.  End-to-end separate cohort modeling workflow.
-        2.  End-to-end conditional synthesis workflow.
-        3.  Comparing two generated populations or cohorts.
-*   **3.5. README.md Manual Update:**
-    *   **Task:** Manually update `README.md` with the comprehensive content from `jules.md`.
+*   **1.1. Research & Select/Implement IPF Engine:**
+    *   **Task:** In-depth research of `populationsim`: API, data input/output formats (seed, constraints, population), dependencies, performance, and suitability for our use case.
+    *   **Task:** Decision:
+        *   If `populationsim` is suitable: Add as a dependency.
+        *   If not (e.g., too complex, restrictive, heavy dependencies): Outline and implement a basic, direct IPF algorithm within the project (potentially as a new class in a new `ipf_synthesizer.py` module). This would be a significant sub-project.
+    *   **Deliverable:** Chosen IPF engine integrated or basic custom IPF implemented.
+*   **1.2. Parameter-driven Seed Generation (High Priority):**
+    *   **Task:** Design a configuration format (e.g., YAML or JSON extension in `config.yaml` or separate file) for users to define a population's structure: column names, data types (SDV `sdtype`), and basic distributional parameters or categories (e.g., for age: uniform 18-65; for gender: categorical M/F with probabilities).
+    *   **Task:** Enhance `PopulationSynthesizer` (or a new focused utility in `seed_management.py`) to take these parameters, generate corresponding SDV metadata, fit an appropriate SDV model (e.g., `GaussianCopula` for structure, or even simpler sampling), and sample a specified number of rows to create a seed microdata CSV file.
+    *   **Task:** Add CLI command: `populate generate-seed --parameters <params_definition.yaml> --output-seed <seed_output.csv> --num-rows <N>`.
+    *   **Deliverable:** Ability to generate a basic seed microdata CSV from user-defined parameters.
+*   **1.3. Basic `IPFSynthesizer` Implementation:**
+    *   **Task:** Create `ipf_synthesizer.py` with an `IPFSynthesizer` class.
+    *   **Task:** `__init__` to take paths to seed microdata CSV and one or more aggregate constraint table CSVs. It should also take parameters for the IPF process (e.g., max iterations, convergence criteria).
+    *   **Task:** `fit()` method to prepare/validate inputs and run the chosen IPF engine.
+    *   **Task:** `sample()` method (or similar) to generate/output the final synthetic population DataFrame.
+    *   **Deliverable:** `IPFSynthesizer` capable of running a basic IPF process.
+*   **1.4. Enhance `data_ingestion` for Aggregate Constraint Tables:**
+    *   **Task:** Ensure `StatsNZAPIClient` (and `populate fetch-data` CLI) can robustly fetch and save aggregate tables that are suitable for use as IPF constraints. This involves users identifying correct OData collections and parameters.
+    *   **Task:** Document expected format for constraint CSVs if users provide them manually.
+    *   **Deliverable:** Clear process for acquiring constraint tables.
+*   **1.5. Basic CLI for IPF Workflow:**
+    *   **Task:** Add `populate synthesize-ipf --seed <seed.csv> --constraints <constraint1.csv> [<constraint2.csv>...] --output <output_pop.csv> [IPF_OPTIONS]` command.
+    *   **Deliverable:** CLI command to run the basic IPF workflow.
+*   **1.6. Documentation & Unit Tests for Phase 1:**
+    *   **Task:** Document the parameter-driven seed generation process, IPF synthesizer usage (API and CLI), and expected data formats for seed and constraints.
+    *   **Task:** Write unit tests for `generate-seed`, `IPFSynthesizer`, and new/updated CLI commands.
+    *   **Deliverable:** Tested and documented initial IPF workflow with seed generation.
 
 ---
 
-## Phase 4: Advanced Features, Packaging & Polish
-*Goal: Introduce more advanced analytical features, prepare for distribution, and refine the tool.*
+## Phase 2: Multi-Constraint IPF, Cohort Workflows & Usability
+*Goal: Enhance IPF capabilities, integrate cohort analysis, and improve overall usability.*
 
-*   **4.1. Scenario Management & Experiment Tracking (Exploratory Integration):**
-    *   **Task:** Research simple ways to integrate with a library like `MLflow` (or a simpler custom logger) to track:
-        *   Input data source/filters.
-        *   SDV model type and key parameters.
-        *   Metadata/constraints used.
-        *   Paths to generated synthetic data and evaluation reports.
-    *   **Task:** Implement basic tracking in CLI commands if feasible.
-*   **4.2. Visualization Utilities for Comparison (Exploratory Integration):**
-    *   **Task:** Add functions in `utils.py` or `evaluation.py` that use `matplotlib`/`seaborn` to generate common comparison plots (e.g., histograms, KDEs for selected columns) between two DataFrames (real vs. synth, cohort vs. cohort).
-    *   **Task:** Optionally, make these callable from the `populate evaluate` CLI command (e.g., `--generate-plots`).
-*   **4.3. PyPI Packaging (from previous roadmap):**
-    *   **Task:** Ensure `pyproject.toml` is complete. Test builds. Publish.
-*   **4.4. Refine Error Handling & CLI User Experience (from previous roadmap):**
-    *   **Task:** Comprehensive review of all user-facing messages.
-*   **4.5. Contribution Guidelines (`CONTRIBUTING.md`) (from previous roadmap):**
+*   **2.1. Multi-Constraint & Multi-Level IPF:**
+    *   **Task:** If using `populationsim` or custom IPF, ensure it robustly handles multiple constraint tables across different dimensions and potentially multiple geographic/hierarchical levels (if applicable to user needs).
+    *   **Task:** Refine `IPFSynthesizer` and `synthesize-ipf` CLI to easily accept and map multiple constraint tables to seed data columns/levels.
+    *   **Deliverable:** More flexible and powerful IPF process.
+*   **2.2. Cohort Definition & Filtering Workflow:**
+    *   **Task:** Solidify the use of `utils.filter_dataframe` and `populate filter-data` CLI for preparing cohort-specific seed data and/or filtering aggregate constraint tables.
+    *   **Task:** Document this workflow with clear examples for creating inputs for cohort-specific IPF runs.
+    *   **Deliverable:** Clear, documented method for users to prepare data for cohort-specific synthesis.
+*   **2.3. Separate Cohort IPF Runs & Combination:**
+    *   **Task:** Provide examples/guidance on running the `synthesize-ipf` workflow multiple times for different, filtered cohort inputs.
+    *   **Task:** Implement a utility function and CLI command `populate combine-datasets --input-files <file1.csv> <file2.csv> ... --output-file <combined.csv>` to merge separately generated synthetic cohort populations.
+    *   **Deliverable:** Support for generating populations where cohorts are modeled distinctly.
+*   **2.4. Configuration for IPF Parameters:**
+    *   **Task:** Allow key IPF parameters (e.g., convergence criteria, max iterations, fitting algorithm if selectable) to be set via `config.yaml` and overridden by CLI options for `synthesize-ipf`.
+    *   **Deliverable:** Configurable IPF process.
+*   **2.5. CLI Enhancements (General):**
+    *   **Task:** Review all CLI commands for consistency, clarity of help messages, and user experience.
+    *   **Task:** Add `--model-kwargs` (as JSON string) to `populate synthesize` (SDV-based) and potentially IPF-specific params to `synthesize-ipf`.
+    *   **Deliverable:** Improved CLI.
+
+---
+
+## Phase 3: Advanced Synthesis, Evaluation & Documentation
+*Goal: Integrate advanced SDV for attribute synthesis, provide robust evaluation tools, and create comprehensive documentation.*
+
+*   **3.1. Attribute Synthesis using SDV (on IPF Output):**
+    *   **Task:** Design workflow and implement functionality (API and CLI) to take an IPF-generated base population and use the SDV-based `PopulationSynthesizer` to learn and synthesize additional, more complex attributes (e.g., continuous variables, detailed categorical variables not well handled by IPF reweighting alone).
+    *   **Task:** This might involve a new CLI command like `populate enhance-attributes --input-ipf-pop <ipf_pop.csv> --sdv-config <sdv_params.yaml> --output <enhanced_pop.csv>`.
+    *   **Deliverable:** Hybrid synthesis capability.
+*   **3.2. Comprehensive Evaluation Suite (with Cohort Support):**
+    *   **Task:** Develop `evaluation.py` module.
+    *   **Task:** Integrate SDV's `sdv.evaluation.evaluate` and other relevant quality/diagnostic reports.
+    *   **Task:** Implement ability to evaluate specific cohorts within a population (e.g., by passing filter conditions to evaluation functions/CLI).
+    *   **Task:** Add CLI command `populate evaluate <real_data.csv> <synthetic_data.csv> [--cohort-filter <conditions.json>] [--report-path <report.html>]`.
+    *   **Deliverable:** Robust tools for assessing synthetic data quality.
+*   **3.3. (Research) Conditional Synthesis for Cohorts (IPF/SDV):**
+    *   **Task:** Deeper research into conditional sampling for the chosen IPF engine (if it supports it) or for SDV models when used for attribute enhancement.
+    *   **Task:** If feasible, implement and test conditional generation for specific cohort characteristics within a single synthesis run.
+    *   **Deliverable:** (Potentially) More efficient cohort-specific synthesis.
+*   **3.4. Full Sphinx Documentation & Example Gallery:**
+    *   **Task:** Set up Sphinx (`conf.py`, theme), use autodoc for API reference.
+    *   **Task:** Write comprehensive user guides, tutorials (including IPF workflow, seed generation, cohort analysis).
+    *   **Task:** Create Jupyter notebooks in `examples/` for key use cases.
+    *   **Task:** Deploy documentation to GitHub Pages.
+    *   **Deliverable:** Published, high-quality project documentation.
+*   **3.5. README.md Finalization:**
+    *   **Task:** Manually update `README.md` with the full, polished content.
+    *   **Deliverable:** Complete and informative README.
+
+---
+
+## Phase 4: Polish, Packaging & Long-Term Considerations
+*Goal: Finalize the tool for distribution and consider future enhancements.*
+
+*   **4.1. Visualization Utilities for Comparison (Exploratory):**
+    *   **Task:** Add utility functions (and optional CLI flags) to generate basic comparison plots (histograms, KDEs) for key variables between real/synthetic data and between cohorts. Leverage `matplotlib`/`seaborn`.
+    *   **Deliverable:** Basic visual diagnostics.
+*   **4.2. PyPI Packaging & Distribution:**
+    *   **Task:** Ensure `pyproject.toml` is complete. Test build process (`sdist`, `wheel`).
+    *   **Task:** Publish to TestPyPI, then PyPI.
+    *   **Deliverable:** Package available on PyPI.
+*   **4.3. Contribution Guidelines (`CONTRIBUTING.md`):**
     *   **Task:** Create `CONTRIBUTING.md`.
+*   **4.4. Final Code Review, Refinement & Test Coverage Push:**
+    *   **Task:** Address any remaining TODOs, refactor for clarity/performance. Ensure high test coverage.
+    *   **Deliverable:** Polished, well-tested codebase.
+*   **4.5. (Optional) Scenario Management/Experiment Tracking (Exploratory):**
+    *   **Task:** Basic research into integrating `MLflow` or similar for tracking synthesis runs, parameters, and evaluation results. Implement a very simple version if straightforward.
+    *   **Deliverable:** Proof-of-concept for experiment tracking.
 
 ---
 
-## Future Considerations (Beyond Core Roadmap)
+## Future Considerations (Post Core Roadmap)
 *   GUI Interface (Streamlit, etc.).
-*   Advanced Sensitivity Analysis tools.
-*   More Data Export Formats (Parquet, SQLite).
-*   Direct `$metadata` Parsing (complex).
-*   Integration with specific Microsimulation Frameworks.
-*   Support for Multi-Table Synthesis (if StatsNZ data and user needs require it).
-```
+*   Advanced Sensitivity Analysis tools for IPF/SDV parameters.
+*   More Data Export Formats (Parquet, direct DB connections).
+*   Direct parsing of StatsNZ OData `$metadata` to assist collection/field discovery (complex).
+*   Support for Multi-Table Synthesis (SDV multi-table models, or multi-level IPF).
+*   Advanced privacy-enhancing techniques.
 
-This roadmap (V3) prioritizes cohort analysis capabilities while building on the established foundation.
->>>>>>> REPLACE
+This roadmap (V4) will be the guide for subsequent development.
+```

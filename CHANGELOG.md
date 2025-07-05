@@ -11,42 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 *   **`PopulationSynthesizer` Logging:** Refactored `PopulationSynthesizer` in `population_generator.py` to use the `logging` module for informational messages instead of `print()`. Updated corresponding tests in `test_population_generator.py` to use `caplog` to verify log outputs. (Roadmap V3 - Task 1.1)
 *   **Roadmap V3:** Revised `roadmap.md` to incorporate new core requirements for cohort-based analysis and comparison, and to integrate other discussed features like scenario management and visualization support. Roadmap re-phased to prioritize these. (This was the last step of the previous plan, now formally logged here).
 *   The previous "Unreleased" section detailing Roadmap V2 development is now part of `0.1.0-alpha.2`.
+*   The items related to Roadmap V3 development (Logging, Config, CLI, Model Selection, Metadata Handling, Filtering Utility) are now part of `0.1.0-alpha.3`.
 
 ### Added
-*   **SDV Model Selection:**
-    *   `PopulationSynthesizer` now supports selection of different SDV models (`FAST_ML`, `GaussianCopula`, `CTGAN`, `TVAE`) via `model_name` and `model_kwargs` parameters in `__init__`.
-    *   CLI `synthesize` command updated with a `--model-name` option to choose the synthesizer.
-    *   Updated tests for `PopulationSynthesizer` to cover model selection and basic fitting with different models.
-    *   Updated CLI tests for `synthesize` to include the `--model-name` option.
-    *   Documentation (`docs/api.md`, `docs/usage.md`) updated to reflect this new feature. (Roadmap V3 - Task 1.4)
-*   **Data Filtering Utility:**
-    *   Added `utils.filter_dataframe()` for filtering DataFrames based on a conditions dictionary (supporting exact match, list inclusion, and comparisons).
-    *   Added CLI command `populate filter-data` to use this utility, taking conditions as a JSON string.
-    *   Included tests for both the utility function (`tests/test_utils.py`) and the CLI command (`tests/test_cli.py`).
-    *   Updated documentation (`docs/api.md`, `docs/usage.md`) for the new function and CLI command. (Roadmap V3 - Task 1.6)
+*   N/A (New changes will go here for the next version)
 
 ### Changed
-*   **SDV Metadata Handling:**
-    *   Reviewed and confirmed existing metadata handling logic in `PopulationSynthesizer` and CLI for providing metadata via `__init__`, `fit()`, or file path.
-    *   Enhanced tests in `test_population_generator.py` and `test_cli.py` to more comprehensively cover different metadata provision scenarios and precedence.
-    *   Clarified documentation in `docs/api.md` and `docs/usage.md` regarding metadata precedence and usage. (Roadmap V3 - Task 1.5)
-*   **Command-Line Interface (CLI):**
-    *   Added `click` dependency.
-    *   Created `src/synthetic_population_generator/cli.py` with a main `populate` command group.
-    *   Added `populate` script entry point in `pyproject.toml`.
-    *   Implemented `list-collections` subcommand to list StatsNZ OData collections.
-    *   Implemented `fetch-data` subcommand to fetch data from a StatsNZ OData collection and save to CSV.
-    *   Implemented `synthesize` subcommand to generate synthetic data from a CSV file using SDV.
-    *   CLI commands support `--config-file`, `--log-level`, and command-specific options (e.g., API keys, OData params, metadata paths).
-    *   Added tests for CLI commands in `tests/test_cli.py`.
-    *   Updated `docs/usage.md` with a section on CLI usage. (Roadmap V3 - Task 1.3)
-*   **Configuration Management:**
-    *   Added `PyYAML` to `requirements.txt`.
-    *   Implemented `utils.load_config()` to load settings from `config.yaml`, with defaults and error handling.
-    *   `StatsNZAPIClient` in `data_loader.py` can now receive its API key from `config.yaml`.
-    *   Logging level can now be set globally via `logging.level` in `config.yaml`, used by `utils.setup_logging()`.
-    *   Created `config.yaml.example` and added `config.yaml` to `.gitignore`.
-    *   Updated documentation (`docs/usage.md`, `docs/api.md`) and tests (`tests/test_utils.py`, `tests/test_data_loader.py`) to reflect these changes. (Roadmap V3 - Task 1.2)
+*   **Project Direction & Roadmap V4:**
+    *   Significant strategic pivot based on user feedback: short-term focus is now on generating microdata from **aggregate data tables** (e.g., from StatsNZ) and user-defined parameters/distributions, likely using **Iterative Proportional Fitting (IPF)**.
+    *   The existing SDV-based microdata synthesis capabilities are now considered secondary for the immediate term, potentially for generating seed microdata for IPF or for advanced attribute enhancement on an IPF-generated base population.
+    *   Updated `roadmap.md` to **Roadmap V4**, reflecting this new strategy. Key elements include phases for IPF engine research/implementation, parameter-driven seed generation (using SDV), multi-constraint IPF, cohort analysis integration, and then advanced SDV integration, evaluation, and packaging.
+    *   Logged this pivot and new strategy outline in `jules.md`.
 
 ### Deprecated
 *   N/A
@@ -59,6 +34,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 *   N/A
+
+## [0.1.0-alpha.3] - 2024-07-30
+### Added
+*   **SDV Model Selection:**
+    *   `PopulationSynthesizer` now supports selection of different SDV models (`FAST_ML`, `GaussianCopula`, `CTGAN`, `TVAE`) via `model_name` and `model_kwargs` parameters in `__init__`.
+    *   CLI `synthesize` command updated with a `--model-name` option to choose the synthesizer.
+    *   Updated tests for `PopulationSynthesizer` to cover model selection and basic fitting with different models.
+    *   Updated CLI tests for `synthesize` to include the `--model-name` option.
+    *   Documentation (`docs/api.md`, `docs/usage.md`) updated to reflect this new feature. (Roadmap V3 - Task 1.4)
+*   **Data Filtering Utility:**
+    *   Added `utils.filter_dataframe()` for filtering DataFrames based on a conditions dictionary (supporting exact match, list inclusion, and comparisons).
+    *   Added CLI command `populate filter-data` to use this utility, taking conditions as a JSON string.
+    *   Included tests for both the utility function (`tests/test_utils.py`) and the CLI command (`tests/test_cli.py`).
+    *   Updated documentation (`docs/api.md`, `docs/usage.md`) for the new function and CLI command. (Roadmap V3 - Task 1.6)
+*   **Command-Line Interface (CLI) - Basic Operations:**
+    *   Added `click` dependency.
+    *   Created `src/synthetic_population_generator/cli.py` with a main `populate` command group.
+    *   Added `populate` script entry point in `pyproject.toml`.
+    *   Implemented `list-collections` subcommand to list StatsNZ OData collections.
+    *   Implemented `fetch-data` subcommand to fetch data from a StatsNZ OData collection and save to CSV.
+    *   Implemented `synthesize` subcommand to generate synthetic data from a CSV file using SDV (before model selection was added in task 1.4).
+    *   CLI commands support `--config-file`, `--log-level`, and command-specific options.
+    *   Added tests for CLI commands in `tests/test_cli.py`.
+    *   Updated `docs/usage.md` with a section on CLI usage. (Roadmap V3 - Task 1.3)
+*   **Configuration Management:**
+    *   Added `PyYAML` to `requirements.txt`.
+    *   Implemented `utils.load_config()` to load settings from `config.yaml`.
+    *   `StatsNZAPIClient` can now use API key from `config.yaml`.
+    *   Global logging level settable via `config.yaml`.
+    *   Created `config.yaml.example` and added `config.yaml` to `.gitignore`.
+    *   Updated documentation and tests. (Roadmap V3 - Task 1.2)
+
+### Changed
+*   **`PopulationSynthesizer` Logging:** Refactored to use `logging` module instead of `print()`. Updated tests. (Roadmap V3 - Task 1.1)
+*   **SDV Metadata Handling:** Reviewed and confirmed existing metadata handling logic. Enhanced tests and clarified documentation. (Roadmap V3 - Task 1.5)
 
 ## [0.1.0-alpha.2] - 2024-07-30
 ### Added
