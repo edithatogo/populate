@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 *   The previous "Unreleased" section detailing Roadmap V2 development is now part of `0.1.0-alpha.2`.
 
 ### Added
+*   **SDV Model Selection:**
+    *   `PopulationSynthesizer` now supports selection of different SDV models (`FAST_ML`, `GaussianCopula`, `CTGAN`, `TVAE`) via `model_name` and `model_kwargs` parameters in `__init__`.
+    *   CLI `synthesize` command updated with a `--model-name` option to choose the synthesizer.
+    *   Updated tests for `PopulationSynthesizer` to cover model selection and basic fitting with different models.
+    *   Updated CLI tests for `synthesize` to include the `--model-name` option.
+    *   Documentation (`docs/api.md`, `docs/usage.md`) updated to reflect this new feature. (Roadmap V3 - Task 1.4)
 *   **Command-Line Interface (CLI):**
     *   Added `click` dependency.
     *   Created `src/synthetic_population_generator/cli.py` with a main `populate` command group.

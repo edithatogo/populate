@@ -281,8 +281,8 @@ def test_synthesize_success_auto_metadata(mock_to_csv, mock_read_csv, mock_synth
 
     assert result.exit_code == 0, f"CLI Error: {result.output}"
     mock_read_csv.assert_called_once_with(str(input_file))
-    # Synthesizer initialized without metadata_dict (or with None)
-    mock_synthesizer_class.assert_called_once_with(metadata_dict=None)
+    # Synthesizer initialized with default model_name and no metadata_dict
+    mock_synthesizer_class.assert_called_once_with(metadata_dict=None, model_name='FAST_ML', model_kwargs={})
     mock_synthesizer_instance.fit.assert_called_once_with(mock_real_df)
     mock_synthesizer_instance.sample.assert_called_once_with(num_rows=num_rows)
     mock_to_csv.assert_called_once_with(str(output_file), index=False)
@@ -327,10 +327,40 @@ def test_synthesize_success_with_metadata_file(mock_file_open, mock_to_csv, mock
 
     assert result.exit_code == 0, f"CLI Error: {result.output}"
     mock_file_open.assert_called_once_with(str(metadata_file), 'r')
-    # Synthesizer initialized with the loaded metadata
-    mock_synthesizer_class.assert_called_once_with(metadata_dict=expected_metadata)
+    # Synthesizer initialized with the loaded metadata and default model_name
+    mock_synthesizer_class.assert_called_once_with(metadata_dict=expected_metadata, model_name='FAST_ML', model_kwargs={})
     assert f"Loading metadata from '{metadata_file}'" in result.output
     assert "Metadata loaded successfully." in result.output
+
+@patch('src.synthetic_population_generator.cli.PopulationSynthesizer', autospec=True)
+@patch('pandas.read_csv')
+@patch('pandas.DataFrame.to_csv')
+def test_synthesize_success_with_model_name_option(mock_to_csv, mock_read_csv, mock_synthesizer_class, tmp_path):
+    runner = CliRunner()
+    mock_synthesizer_instance = mock_synthesizer_class.return_value
+    mock_real_df = pd.DataFrame({'feature': ['A']})
+    mock_read_csv.return_value = mock_real_df
+    mock_synth_df = pd.DataFrame({'feature': ['X']})
+    mock_synthesizer_instance.sample.return_value = mock_synth_df
+
+    input_file = tmp_path / "real_model.csv"
+    input_file.touch()
+    output_file = tmp_path / "synth_model.csv"
+    num_rows = 3
+    model_to_use = 'GaussianCopula'
+
+    result = runner.invoke(populate, [
+        'synthesize', str(input_file),
+        '--output-file', str(output_file),
+        '--num-rows', str(num_rows),
+        '--model-name', model_to_use
+    ])
+
+    assert result.exit_code == 0, f"CLI Error: {result.output}"
+    # Check PopulationSynthesizer was called with the specified model_name
+    mock_synthesizer_class.assert_called_once_with(metadata_dict=None, model_name=model_to_use, model_kwargs={})
+    assert f"Fitting SDV model ({model_to_use})" in result.output
+    assert f"Generating {num_rows} synthetic rows using {model_to_use} model" in result.output
 
 
 def test_synthesize_input_file_not_found(tmp_path):

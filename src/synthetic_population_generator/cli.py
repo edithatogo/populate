@@ -177,8 +177,14 @@ def fetch_data(ctx, collection_name, output_file, odata_filter, odata_select, od
               default=None,
               help="Path to a JSON file containing SDV metadata. If not provided, metadata will be auto-detected by SDV.",
               metavar='METADATA_JSON_PATH', show_default=True)
+@click.option('--model-name', '-m',
+              type=click.Choice(['FAST_ML', 'GaussianCopula', 'CTGAN', 'TVAE'], case_sensitive=False),
+              default='FAST_ML',
+              help="Name of the SDV synthesizer model to use.",
+              show_default=True)
+# TODO: Add --model-kwargs option (e.g., as JSON string) later if complex model params needed via CLI.
 @click.pass_context
-def synthesize(ctx, input_path, output_file, num_rows, metadata_path):
+def synthesize(ctx, input_path, output_file, num_rows, metadata_path, model_name):
     """
     Generates a synthetic population from an INPUT_CSV_PATH file using SDV.
 
@@ -194,7 +200,7 @@ def synthesize(ctx, input_path, output_file, num_rows, metadata_path):
 
       populate synthesize real_data.csv -o synth_data.csv -n 500 --metadata-path my_metadata.json
     """
-    logger.info(f"Executing 'synthesize'. Input: {input_path}, Output: {output_file}, Rows: {num_rows}, Metadata: {metadata_path if metadata_path else 'Auto-detect'}")
+    logger.info(f"Executing 'synthesize'. Input: {input_path}, Output: {output_file}, Model: {model_name}, Rows: {num_rows}, Metadata: {metadata_path if metadata_path else 'Auto-detect'}") # Added model_name to log
 
     try:
         click.echo(f"Loading real data from '{input_path}'...")
@@ -221,16 +227,18 @@ def synthesize(ctx, input_path, output_file, num_rows, metadata_path):
         else:
             click.echo("No metadata file provided. SDV will attempt to auto-detect metadata.")
 
-        synthesizer = PopulationSynthesizer(metadata_dict=metadata_dict if metadata_dict else None) # Pass initially if loaded
+        # Pass model_name to the synthesizer. model_kwargs could be added later.
+        synthesizer = PopulationSynthesizer(
+            metadata_dict=metadata_dict, # Will be None if not loaded
+            model_name=model_name
+            # model_kwargs={} # Placeholder for future CLI option
+        )
 
-        click.echo("Fitting SDV model to the data... (This may take some time)")
-        # If metadata_dict was None initially, fit will auto-detect.
-        # If metadata_dict was loaded and passed to constructor, it will be used.
-        # We could also pass metadata_dict directly to fit() if we wanted to load it only here.
-        synthesizer.fit(real_data_df)
+        click.echo(f"Fitting SDV model ({model_name}) to the data... (This may take some time)")
+        synthesizer.fit(real_data_df) # metadata_dict is not passed here, relies on constructor or auto-detect within fit
         click.secho("SDV model fitting complete.", fg="green")
 
-        click.echo(f"Generating {num_rows} synthetic rows...")
+        click.echo(f"Generating {num_rows} synthetic rows using {model_name} model...")
         synthetic_df = synthesizer.sample(num_rows=num_rows)
         click.secho(f"Synthetic data generation complete ({len(synthetic_df)} rows generated).", fg="green")
 

@@ -36,18 +36,61 @@ def sample_metadata_dict():
 def test_synthesizer_init_empty_metadata():
     synthesizer = PopulationSynthesizer()
     assert synthesizer.model is None
-    assert synthesizer.metadata.to_dict() == SingleTableMetadata().to_dict() # Check for empty metadata
+    assert synthesizer.metadata.to_dict() == SingleTableMetadata().to_dict()
+    assert synthesizer.model_name == 'FAST_ML' # Default model
 
 def test_synthesizer_init_with_metadata(sample_metadata_dict):
     synthesizer = PopulationSynthesizer(metadata_dict=sample_metadata_dict)
     assert synthesizer.model is None
-    # SDV might add some defaults or reorder, so compare loaded vs original carefully
     loaded_meta = SingleTableMetadata()
     loaded_meta.load_from_dict(sample_metadata_dict)
     assert synthesizer.metadata.to_dict() == loaded_meta.to_dict()
 
+def test_synthesizer_init_with_model_name():
+    synthesizer = PopulationSynthesizer(model_name='GaussianCopula')
+    assert synthesizer.model_name == 'GaussianCopula'
 
-def test_fit_model(sample_data):
+def test_synthesizer_init_with_invalid_model_name():
+    with pytest.raises(ValueError, match="Unsupported model_name: 'InvalidModel'. Supported models are: .*"):
+        PopulationSynthesizer(model_name='InvalidModel')
+
+def test_synthesizer_init_with_model_kwargs():
+    kwargs = {'epochs': 100}
+    synthesizer = PopulationSynthesizer(model_name='CTGAN', model_kwargs=kwargs)
+    assert synthesizer.model_kwargs == kwargs
+
+
+@pytest.mark.parametrize("model_name_to_test", ['FAST_ML', 'GaussianCopula', 'CTGAN', 'TVAE'])
+def test_fit_model_with_different_synthesizers(sample_data, model_name_to_test, caplog):
+    """Test fitting with various supported synthesizers."""
+    model_kwargs = {}
+    if model_name_to_test in ['CTGAN', 'TVAE']:
+        model_kwargs = {'epochs': 1} # Use minimal epochs for faster testing
+
+    synthesizer = PopulationSynthesizer(model_name=model_name_to_test, model_kwargs=model_kwargs)
+
+    with caplog.at_level(logging.INFO):
+        synthesizer.fit(sample_data)
+
+    assert synthesizer.model is not None
+    assert f"Initializing SDV model: {model_name_to_test}" in caplog.text
+    assert f"Fitting SDV model ({model_name_to_test})..." in caplog.text
+    assert "SDV model fitting complete." in caplog.text
+
+    # Check that the model is of the expected type (or base type for preset)
+    from sdv.lite import SingleTablePreset
+    from sdv.single_table import GaussianCopulaSynthesizer, CTGANSynthesizer, TVAESynthesizer
+
+    if model_name_to_test == 'FAST_ML':
+        assert isinstance(synthesizer.model, SingleTablePreset)
+    elif model_name_to_test == 'GaussianCopula':
+        assert isinstance(synthesizer.model, GaussianCopulaSynthesizer)
+    elif model_name_to_test == 'CTGAN':
+        assert isinstance(synthesizer.model, CTGANSynthesizer)
+    elif model_name_to_test == 'TVAE':
+        assert isinstance(synthesizer.model, TVAESynthesizer)
+
+def test_fit_model_default(sample_data): # Renamed from test_fit_model to be more specific
     """Test fitting the model."""
     synthesizer = PopulationSynthesizer()
     synthesizer.fit(sample_data)

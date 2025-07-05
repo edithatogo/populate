@@ -438,5 +438,24 @@ This file logs actions, decisions, and observations made by the Jules agent whil
     *   Created `tests/test_cli.py` with tests for `list-collections`, `fetch-data`, and `synthesize` commands, covering success cases, option usage (like API key), and basic error handling by mocking underlying client/synthesizer logic and file I/O.
     *   Updated `docs/usage.md` with a new major section "Using the Command Line Interface (CLI)" detailing global options and each command with examples.
     *   Noted in `jules.md` that `README.md` could not be updated due to tool error (intended change: add line about CLI availability).
+
+*   **Task:** Roadmap V3 - Phase 1, Task 1.4 & 1.5 (Model Selection): Implement SDV Model Selection.
+*   **Action:**
+    *   **Research:** Confirmed `FAST_ML`, `GaussianCopulaSynthesizer`, `CTGANSynthesizer`, `TVAESynthesizer` are available in `sdv` 1.x. No new direct dependencies needed for these.
+    *   **`population_generator.py`:**
+        *   Added `SUPPORTED_MODELS` dict.
+        *   `PopulationSynthesizer.__init__` updated to take `model_name` (default 'FAST_ML') and `model_kwargs`. Validates `model_name`.
+        *   `fit()` now instantiates the chosen model via `SUPPORTED_MODELS` lookup, passing metadata and `model_kwargs`.
+        *   Refined metadata precedence in `fit()`: method arg > init arg > auto-detect.
+        *   Updated `if __name__ == '__main__'` for testing different models.
+    *   **`cli.py`:**
+        *   `synthesize` command now has `--model-name` option with choices, passing it to `PopulationSynthesizer`.
+        *   Updated log messages to reflect the chosen model.
+    *   **Tests:**
+        *   `tests/test_population_generator.py`: Added tests for `__init__` (model name, kwargs, invalid name) and a parametrized test for `fit()` with all supported models, checking model instantiation and basic fitting.
+        *   `tests/test_cli.py`: Updated `synthesize` tests to pass `model_name` and `model_kwargs` to mocked `PopulationSynthesizer`. Added test for using `--model-name` option.
+    *   **Documentation:**
+        *   `docs/api.md`: Updated `PopulationSynthesizer` docstring for new parameters and supported models.
+        *   `docs/usage.md`: Updated Python library and CLI examples for `synthesize` to show `model_name` usage.
 ---
 ```

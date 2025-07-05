@@ -63,14 +63,27 @@ This module handles the generation of synthetic populations using the SDV (Synth
 ### Class `PopulationSynthesizer`
 
 ```python
-PopulationSynthesizer(metadata_dict: dict = None)
+PopulationSynthesizer(metadata_dict: dict = None, model_name: str = 'FAST_ML', model_kwargs: dict = None)
 ```
 
-A wrapper around SDV to fit models and generate synthetic data. Currently uses `sdv.lite.SingleTablePreset(name='FAST_ML')` by default.
+A wrapper around SDV to fit models and generate synthetic data.
+Allows selection from supported SDV single-table synthesizers.
+
+**Supported Models (`model_name`):**
+*   `'FAST_ML'` (default): Uses `sdv.lite.SingleTablePreset`. Good for quick results.
+*   `'GaussianCopula'`: Uses `sdv.single_table.GaussianCopulaSynthesizer`.
+*   `'CTGAN'`: Uses `sdv.single_table.ctgan.CTGANSynthesizer`. GAN-based model.
+*   `'TVAE'`: Uses `sdv.single_table.tvhae.TVAESynthesizer`. VAE-based model.
 
 **Parameters:**
 
-*   `metadata_dict` (dict, optional): A dictionary defining the metadata for the table, conforming to SDV's `SingleTableMetadata` structure. If `None`, metadata will be inferred from data during the `fit()` operation using `metadata.detect_from_dataframe()`. If provided during initialization, this metadata will be used by default in `fit()` unless overridden there.
+*   `metadata_dict` (dict, optional): An SDV metadata dictionary. If provided, it's loaded during
+                                     initialization. If `None`, metadata will be auto-detected from data
+                                     during the `fit()` operation.
+*   `model_name` (str, optional): The name of the SDV model to use. Defaults to `'FAST_ML'`.
+                                  See "Supported Models" above.
+*   `model_kwargs` (dict, optional): Additional keyword arguments to pass to the constructor
+                                     of the chosen SDV model (e.g., `{'epochs': 500}` for CTGAN).
 
 **Attributes:**
 

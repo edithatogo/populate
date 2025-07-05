@@ -2,25 +2,48 @@
 import pandas as pd
 from sdv.lite import SingleTablePreset
 from sdv.metadata import SingleTableMetadata
+from sdv.single_table import GaussianCopulaSynthesizer, CTGANSynthesizer, TVAESynthesizer
 import logging
 
 logger = logging.getLogger(__name__)
 
+SUPPORTED_MODELS = {
+    'FAST_ML': SingleTablePreset, # Will be used with name='FAST_ML'
+    'GaussianCopula': GaussianCopulaSynthesizer,
+    'CTGAN': CTGANSynthesizer,
+    'TVAE': TVAESynthesizer
+}
+
 class PopulationSynthesizer:
-    def __init__(self, metadata_dict: dict = None):
+    def __init__(self, metadata_dict: dict = None, model_name: str = 'FAST_ML', model_kwargs: dict = None):
         """
         Initializes the Population Synthesizer.
 
         Args:
             metadata_dict (dict, optional): A dictionary defining the metadata
                                             for the table. If None, metadata will be
-                                            inferred from the data.
-                                            Example: {'METADATA_KEY': 'value'}
+                                            inferred from the data during fit().
+            model_name (str, optional): The name of the SDV model to use.
+                                        Defaults to 'FAST_ML'.
+                                        Supported: 'FAST_ML', 'GaussianCopula', 'CTGAN', 'TVAE'.
+            model_kwargs (dict, optional): Additional keyword arguments to pass to the
+                                           SDV model's constructor. Defaults to None.
         """
+        self.model_name = model_name
+        self.model_kwargs = model_kwargs if model_kwargs is not None else {}
         self.model = None
-        self.metadata = SingleTableMetadata()
+        self.metadata = SingleTableMetadata() # Initialize an empty metadata object
+
         if metadata_dict:
+            logger.info(f"Loading provided metadata into synthesizer.")
             self.metadata.load_from_dict(metadata_dict)
+
+        if self.model_name not in SUPPORTED_MODELS:
+            raise ValueError(
+                f"Unsupported model_name: '{self.model_name}'. "
+                f"Supported models are: {list(SUPPORTED_MODELS.keys())}"
+            )
+        logger.info(f"PopulationSynthesizer initialized with model_name='{self.model_name}'.")
 
 
     def fit(self, data: pd.DataFrame, metadata_dict: dict = None):
@@ -42,15 +65,46 @@ class PopulationSynthesizer:
             # Detect metadata if not provided or if instance metadata is empty
             if not self.metadata.columns: # Check if instance metadata is empty
                  current_metadata.detect_from_dataframe(data)
-            else: # Use instance metadata if it was set during init
+            else: # Use instance metadata if it was set or populated during __init__
                 current_metadata = self.metadata
 
+        # Ensure metadata is updated with detected columns from data if it was initially empty or partially filled
+        if not current_metadata.columns and not metadata_dict: # Only detect if no metadata provided at all
+            logger.info("No metadata provided, attempting to detect from data...")
+            current_metadata.detect_from_dataframe(data)
+            logger.info("Metadata detection complete.")
+        elif not current_metadata.columns and metadata_dict: # User provided metadata_dict to fit()
+            logger.info("Using metadata provided to fit() method.")
+            # current_metadata is already loaded if metadata_dict was passed to fit()
+        elif current_metadata.columns: # Metadata was already present (from __init__ or previous fit)
+            logger.info("Using existing metadata from synthesizer instance.")
+            # Potentially, one might want to re-detect or update if data schema changes,
+            # but for now, we assume if metadata exists, it's the one to use.
+            # If metadata_dict is passed to fit(), it overrides instance metadata.
+            if metadata_dict: # This case should be covered by the first `if metadata_dict:`
+                 logger.info("Overriding instance metadata with metadata_dict passed to fit().")
+                 current_metadata.load_from_dict(metadata_dict)
 
-        self.model = SingleTablePreset(metadata=current_metadata, name='FAST_ML') # FAST_ML is a good default
-        logger.info("Fitting SDV model...")
+
+        logger.info(f"Initializing SDV model: {self.model_name}")
+        ModelClass = SUPPORTED_MODELS[self.model_name]
+
+        model_constructor_args = self.model_kwargs.copy()
+        model_constructor_args['metadata'] = current_metadata
+
+        if self.model_name == 'FAST_ML':
+            # SingleTablePreset uses 'name' argument for presets like 'FAST_ML'
+            model_constructor_args['name'] = 'FAST_ML'
+            # It also accepts other general args like 'locales' but we use model_kwargs for that
+            # Remove 'name' from model_kwargs if it was passed, as it's handled specifically
+            self.model_kwargs.pop('name', None)
+
+        self.model = ModelClass(**model_constructor_args)
+
+        logger.info(f"Fitting SDV model ({self.model_name})...")
         self.model.fit(data)
         logger.info("SDV model fitting complete.")
-        self.metadata = current_metadata # Store the metadata used for fitting
+        self.metadata = current_metadata # Store the metadata that was actually used for fitting
 
 
     def sample(self, num_rows: int) -> pd.DataFrame:
@@ -106,23 +160,39 @@ if __name__ == '__main__':
     # 2. Define metadata (optional, SDV can auto-detect).
     #    For this example, we'll let SDV detect it initially.
     #    Example of explicit metadata:
-    # metadata_input = SingleTableMetadata()
-    # metadata_input.add_column(column_name='user_id', sdtype='id', PII=True)
-    # metadata_input.add_column(column_name='age', sdtype='numerical', computer_representation='Int64')
+    # metadata_input_obj = SingleTableMetadata()
+    # metadata_input_obj.add_column(column_name='user_id', sdtype='id', PII=True)
+    # metadata_input_obj.add_column(column_name='age', sdtype='numerical', computer_representation='Int64')
     # metadata_input.add_column(column_name='income', sdtype='numerical', computer_representation='Float')
     # metadata_input.add_column(column_name='education_level', sdtype='categorical')
     # metadata_input.add_column(column_name='city', sdtype='categorical')
     # metadata_input.set_primary_key('user_id')
-    # metadata_input_dict = metadata_input.to_dict()
+    # metadata_input_dict = metadata_input_obj.to_dict() # Corrected variable name
 
     # 3. Initialize and fit the synthesizer
-    synthesizer = PopulationSynthesizer() # Using auto-detected metadata for this run
-    # synthesizer = PopulationSynthesizer(metadata_dict=metadata_input_dict) # Using explicit metadata
+    # Try different models by changing model_name
+    # model_to_test = 'FAST_ML'
+    # model_to_test = 'GaussianCopula'
+    model_to_test = 'CTGAN' # CTGAN and TVAE can be slow for first run due to torch
+    # model_to_test = 'TVAE'
+
+    # Example model_kwargs for CTGAN (refer to SDV docs for specifics)
+    model_specific_kwargs = {}
+    if model_to_test == 'CTGAN':
+        model_specific_kwargs = {'epochs': 5, 'verbose': True} # Small epochs for quick example
+    elif model_to_test == 'TVAE':
+        model_specific_kwargs = {'epochs': 5}
+
+
+    logger.info(f"--- Testing with model: {model_to_test} ---")
+    # Using auto-detected metadata for this run for simplicity
+    # synthesizer = PopulationSynthesizer(model_name=model_to_test, metadata_dict=metadata_input_dict, model_kwargs=model_specific_kwargs)
+    synthesizer = PopulationSynthesizer(model_name=model_to_test, model_kwargs=model_specific_kwargs)
 
     try:
-        logger.info("Attempting to fit the synthesizer...")
-        synthesizer.fit(sample_df)
-        logger.info("Synthesizer fitting complete.")
+        logger.info(f"Attempting to fit the synthesizer with model: {model_to_test}...")
+        synthesizer.fit(sample_df) # Let fit handle metadata detection if not passed in constructor
+        logger.info(f"Synthesizer ({model_to_test}) fitting complete.")
 
         retrieved_metadata = synthesizer.get_metadata()
         logger.info(f"Fitted model metadata (detected/used):")

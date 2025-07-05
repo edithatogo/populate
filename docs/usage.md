@@ -168,11 +168,12 @@ if real_data_df.empty:
     logger.error("Input data (real_data_df) is empty. Cannot proceed with synthesis.")
 else:
     logger.info("\n--- Synthetic Population Generation ---")
-    # Initialize the synthesizer
-    synthesizer = PopulationSynthesizer()
+    # Initialize the synthesizer, optionally specifying the model
+    # synthesizer = PopulationSynthesizer(model_name='GaussianCopula')
+    synthesizer = PopulationSynthesizer(model_name='FAST_ML') # Default, or choose another
 
     # Fit the model to your data.
-    # SDV will attempt to auto-detect metadata (column types, etc.).
+    # SDV will attempt to auto-detect metadata if not provided during __init__ or to fit().
     # You can also provide explicit metadata if needed (see docs/api.md and SDV documentation).
     try:
         logger.info("Fitting the SDV model to the fetched data...")
@@ -292,12 +293,12 @@ def main():
     # !!! CRITICAL: Replace with a valid collection name from StatsNZ OData $metadata !!!
     # Example: "DPEEstimatesAndProjections", "BenefitFactSheets", etc.
     # Check https://api.stats.govt.nz/opendata/v1/$metadata
-    COLLECTION_NAME = "DPEEstimatesAndProjections" # <<< MUST BE VERIFIED AND VALID
+    COLLECTION_NAME = "DPEEstimatesAndProjections" # <<< MUST BE VERIFIED AND VALID (Example name)
 
     odata_params = {
         "$top": "200", # Fetch a small sample for the example
         # Add $filter or $select as needed for the chosen COLLECTION_NAME
-        # Example: "$filter": "Dim_Time_GenericKey eq '2023M06'"
+        # Example: "$filter": "Dim_Time_GenericKey eq '2023M06'" # This field may not exist in DPE...
     }
 
     real_data_df = pd.DataFrame() # Initialize empty DataFrame
@@ -330,10 +331,19 @@ def main():
 
     # --- Step 2: Generate Synthetic Population ---
     logger.info("\n--- Stage 2: Synthetic Population Generation ---")
-    synthesizer = PopulationSynthesizer()
+
+    # Choose the model to use
+    # model_to_use = 'GaussianCopula'
+    # model_to_use = 'CTGAN' # Requires PyTorch, can be slower
+    model_to_use = 'FAST_ML' # Default
+    # model_kwargs_for_example = {'epochs': 5} if model_to_use in ['CTGAN', 'TVAE'] else {} # Small epochs for example
+    model_kwargs_for_example = {}
+
+
+    synthesizer = PopulationSynthesizer(model_name=model_to_use, model_kwargs=model_kwargs_for_example)
 
     try:
-        logger.info("Fitting the SDV model to the fetched data...")
+        logger.info(f"Fitting the SDV model ({model_to_use}) to the fetched data...")
         synthesizer.fit(real_data_df)
         logger.info("SDV model fitting complete.")
         logger.debug(f"SDV Metadata used/detected: {synthesizer.get_metadata()}")
@@ -370,9 +380,10 @@ if __name__ == "__main__":
 ## Advanced Usage
 
 *   **Customizing SDV Models:** The `PopulationSynthesizer` currently uses SDV's `SingleTablePreset(name='FAST_ML')`. You can modify `population_generator.py` to:
-    *   Use other SDV synthesizers (e.g., `GaussianCopulaSynthesizer`, `CTGAN`, `TVAE`).
-    *   Allow selection of synthesizers or passing custom model parameters.
-*   **Explicit Metadata:** Provide accurate metadata to SDV for better results. This can be done when initializing `PopulationSynthesizer` or in its `fit` method. Refer to the [SDV Metadata Documentation](https://sdv.dev/SDV/user_guides/metadata/index.html).
+    *   Use other SDV synthesizers. The `PopulationSynthesizer` class now supports `FAST_ML` (default), `GaussianCopula`, `CTGAN`, and `TVAE` via the `model_name` parameter during initialization.
+    *   Pass model-specific keyword arguments (e.g., `epochs` for CTGAN/TVAE) using the `model_kwargs` parameter in `PopulationSynthesizer`.
+    *   The CLI `synthesize` command also supports a `--model-name` option.
+*   **Explicit Metadata:** Provide accurate metadata to SDV for better results. This can be done when initializing `PopulationSynthesizer` (via `metadata_dict`) or in its `fit` method, or via the `--metadata-path` option in the CLI `synthesize` command. Refer to the [SDV Metadata Documentation](https://sdv.dev/SDV/user_guides/metadata/index.html).
 *   **Data Cleaning:** Always inspect and clean your input data before feeding it to SDV.
 *   **Evaluation:** Use SDV's evaluation framework (`sdv.evaluation.evaluate`) or other statistical methods to assess the quality and utility of the generated synthetic data.
 
