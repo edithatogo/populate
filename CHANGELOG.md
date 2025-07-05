@@ -21,23 +21,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     *   Significant strategic pivot based on user feedback: short-term focus is now on generating microdata from **aggregate data tables** (e.g., from StatsNZ) and user-defined parameters/distributions, likely using **Iterative Proportional Fitting (IPF)**.
     *   The existing SDV-based microdata synthesis capabilities are now considered secondary for the immediate term, potentially for generating seed microdata for IPF or for advanced attribute enhancement on an IPF-generated base population.
     *   Updated `roadmap.md` to **Roadmap V4**, reflecting this new strategy. Key elements include phases for IPF engine research/implementation, parameter-driven seed generation (using SDV), multi-constraint IPF, cohort analysis integration, and then advanced SDV integration, evaluation, and packaging.
-    *   Logged this pivot and new strategy outline in `jules.md`. # This was part of a previous "Changed" entry, moved to a new one below for clarity.
+    *   Logged this pivot and new strategy outline in `jules.md`.
 *   **IPF Engine Research Planning & Custom IPF Design:**
     *   Defined key research questions and decision criteria for evaluating `populationsim` or other IPF libraries.
     *   Conducted a simulated evaluation of `populationsim` and, due to lack of specific library details, made a preliminary decision to proceed with a custom IPF implementation.
     *   Designed the `IPFSynthesizer` class and core N-dimensional IPF algorithm structure. (Roadmap V4 - Task 1.1 planning & design)
 *   **IPF Synthesizer (Basic Custom Implementation):**
     *   Implemented `IPFSynthesizer` class in `ipf_synthesizer.py` with `fit` (N-D IPF logic, zero-handling, convergence) and `sample` methods.
-    *   Added comprehensive unit tests in `tests/test_ipf_synthesizer.py`. (Roadmap V4 - Part of Task 1.2 of new plan)
+    *   Added comprehensive unit tests in `tests/test_ipf_synthesizer.py`. (Roadmap V4 - Task 1.2 of current plan)
 *   **CLI for IPF:**
     *   Added `populate synthesize-ipf` command to `cli.py` for using `IPFSynthesizer`.
     *   Supports multiple constraint tables and flexible key mapping via CLI options.
-    *   Added tests for the new CLI command in `tests/test_cli.py`. (Roadmap V4 - Part of Task 1.4 of new plan)
+    *   Added tests for the new CLI command in `tests/test_cli.py`. (Roadmap V4 - Task 1.4 of current plan, now 1.4 of previous iteration or 4th step in current plan)
 *   **Documentation for IPF & Data Ingestion for IPF:**
     *   Documented `IPFSynthesizer` in `docs/api.md`.
     *   Added usage instructions for `populate synthesize-ipf` in `docs/usage.md`.
-    *   Added a workflow example in `docs/usage.md` on using `populate fetch-data` to acquire aggregate tables from StatsNZ for IPF constraints. (Roadmap V4 - Tasks 1.3 and 1.7)
-
+    *   Added a workflow example in `docs/usage.md` on using `populate fetch-data` to acquire aggregate tables from StatsNZ for IPF constraints. (Roadmap V4 - Tasks 1.3 and 1.7 of current plan, now 1st and 5th step in current plan)
+*   **Parameter-Driven Seed Generation:**
+    *   Designed YAML configuration format (`seed_params.yaml`) for defining parameters to generate seed microdata.
+    *   Implemented `SeedGenerator` class in `seed_generator.py` to parse parameters and generate data for various column types (ID, numerical, categorical, datetime) and distributions.
+    *   Added `populate generate-seed` CLI command.
+    *   Added comprehensive tests for `SeedGenerator` and the `generate-seed` CLI command.
+    *   Updated documentation (`docs/api.md`, `docs/usage.md`) for this feature. (Roadmap V4 - Task 2.1)
 
 ### Deprecated
 *   N/A

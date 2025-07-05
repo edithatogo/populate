@@ -14,6 +14,9 @@ import json
 
 # Make sure IPFSynthesizer is imported
 from .ipf_synthesizer import IPFSynthesizer
+# Import SeedGenerator
+from .seed_generator import SeedGenerator
+import yaml # For loading seed parameters YAML
 
 @click.group(context_settings=dict(help_option_names=['-h', '--help']))
 @click.option('--config-file',
@@ -458,6 +461,86 @@ def synthesize_ipf(ctx, seed_csv, constraint_csv, constraint_keys, constraint_va
     except Exception as e:
         logger.error(f"An unexpected error occurred during 'synthesize-ipf': {e}", exc_info=True)
         click.secho(f"Error: Could not complete IPF synthesis. Check logs for details.", fg="red", err=True)
+        click.echo(f"Exception: {type(e).__name__}: {e}", err=True)
+        ctx.exit(1)
+
+@populate.command("generate-seed")
+@click.option('--parameters', '-p',
+              type=click.Path(exists=True, dir_okay=False, readable=True),
+              required=True,
+              help="Path to the YAML file defining seed generation parameters.",
+              metavar='PARAMS_YAML_PATH')
+@click.option('--output-seed', '-o',
+              type=click.Path(dir_okay=False, writable=True, resolve_path=True),
+              required=True,
+              help="Path to save the generated seed data CSV file.",
+              metavar='OUTPUT_CSV_PATH')
+@click.option('--num-rows', '-n',
+              type=int,
+              default=None, # Default is None, will take from params file if not given
+              help="Number of seed records to generate. Overrides 'num_rows' in the parameters file.",
+              metavar='N')
+@click.pass_context
+def generate_seed(ctx, parameters, output_seed, num_rows):
+    """
+    Generates seed microdata based on column parameters defined in a YAML file.
+
+    The PARAMETERS_YAML_PATH should point to a YAML file specifying column names,
+    data types (sdtypes), distributions, and other generation parameters.
+    See documentation for the expected format of this YAML file.
+
+    Example:
+
+      populate generate-seed -p config/seed_parameters.yaml -o data/generated_seed.csv -n 5000
+    """
+    logger.info(f"Executing 'generate-seed'. Parameters file: {parameters}, Output: {output_seed}, Num_rows override: {num_rows if num_rows is not None else 'N/A'}")
+
+    try:
+        click.echo(f"Loading seed parameters from '{parameters}'...")
+        try:
+            with open(parameters, 'r') as f:
+                params_config = yaml.safe_load(f)
+            if not params_config:
+                click.secho(f"Error: Parameters file '{parameters}' is empty or not valid YAML.", fg="red", err=True)
+                ctx.exit(1)
+            click.echo("Seed parameters loaded successfully.")
+        except yaml.YAMLError as ye:
+            logger.error(f"Error parsing seed parameters YAML file '{parameters}': {ye}", exc_info=True)
+            click.secho(f"Error: Could not parse YAML from '{parameters}'. Details: {ye}", fg="red", err=True)
+            ctx.exit(1)
+        except Exception as e:
+            logger.error(f"Error reading seed parameters file '{parameters}': {e}", exc_info=True)
+            click.secho(f"Error: Could not read parameters file '{parameters}'. Details: {e}", fg="red", err=True)
+            ctx.exit(1)
+
+        # Initialize SeedGenerator
+        click.echo("Initializing SeedGenerator...")
+        seed_gen = SeedGenerator(params_config=params_config)
+
+        # Generate data (CLI num_rows overrides config if provided)
+        final_num_rows = num_rows if num_rows is not None else seed_gen.num_rows
+        click.echo(f"Generating {final_num_rows} seed data records...")
+
+        synthetic_seed_df = seed_gen.generate_seed_data(num_rows=final_num_rows) # Pass override if present
+
+        if synthetic_seed_df.empty and final_num_rows > 0:
+             click.secho(f"Warning: Seed generation resulted in an empty DataFrame despite requesting {final_num_rows} rows.", fg="yellow")
+
+        # Save to CSV
+        synthetic_seed_df.to_csv(output_seed, index=False)
+        click.secho(f"Successfully generated {len(synthetic_seed_df)} seed records and saved to '{output_seed}'.", fg="green")
+
+    except FileNotFoundError: # Should be caught by click.Path for parameters file
+        logger.error(f"Parameters file not found: {parameters}", exc_info=True)
+        click.secho(f"Error: Parameters file '{parameters}' not found.", fg="red", err=True)
+        ctx.exit(1)
+    except ValueError as ve: # Catch ValueErrors from SeedGenerator init or generate
+        logger.error(f"ValueError during seed generation: {ve}", exc_info=True)
+        click.secho(f"Error during seed generation setup or execution: {ve}", fg="red", err=True)
+        ctx.exit(1)
+    except Exception as e:
+        logger.error(f"An unexpected error occurred during 'generate-seed': {e}", exc_info=True)
+        click.secho(f"Error: Could not generate seed data. Check logs for details.", fg="red", err=True)
         click.echo(f"Exception: {type(e).__name__}: {e}", err=True)
         ctx.exit(1)
 

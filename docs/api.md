@@ -184,6 +184,82 @@ Filters a Pandas DataFrame based on a dictionary of conditions.
 *   `TypeError`: If `df` is not a DataFrame or `conditions` is not a dictionary. Pandas may also raise `TypeError` for incompatible data type comparisons.
 
 ---
+## `src.synthetic_population_generator.ipf_synthesizer`
+
+This module provides tools for generating synthetic populations using Iterative Proportional Fitting (IPF).
+
+### Class `IPFSynthesizer`
+
+```python
+IPFSynthesizer(
+    seed_df: pd.DataFrame,
+    constraint_dfs: list[pd.DataFrame],
+    constraint_keys: list[list[str]],
+    constraint_value_cols: list[str],
+    max_iterations: int = 100,
+    tolerance: float = 1e-4,
+    total_population_target: float = None
+)
+```
+
+Performs Iterative Proportional Fitting to adjust weights in a seed microdata sample
+to match aggregate constraint totals.
+
+**Parameters:**
+
+*   `seed_df` (pd.DataFrame): A DataFrame containing the seed microdata. Each row is an individual
+                               or household, and columns represent their attributes. Must contain
+                               columns specified in `constraint_keys`.
+*   `constraint_dfs` (list[pd.DataFrame]): A list of DataFrames. Each DataFrame represents an
+                                          aggregate constraint table (e.g., population counts by
+                                          age group and sex).
+*   `constraint_keys` (list[list[str]]): A list of lists of column names. Each inner list
+                                         corresponds to a DataFrame in `constraint_dfs`. These are the
+                                         names of columns in `seed_df` that define the dimensions
+                                         of that constraint. For example, if `constraint_dfs[0]`
+                                         is for age by sex, and `seed_df` has columns 'age_category'
+                                         and 'gender', then `constraint_keys[0]` would be
+                                         `['age_category', 'gender']`. The columns in the
+                                         corresponding `constraint_dfs[i]` must also contain these
+                                         key column names.
+*   `constraint_value_cols` (list[str]): A list of strings. Each string is the name of the
+                                        column in the corresponding `constraint_dfs[i]` DataFrame
+                                        that holds the target count or total for that marginal.
+*   `max_iterations` (int, optional): The maximum number of iterations for the IPF algorithm.
+                                     Defaults to `100`.
+*   `tolerance` (float, optional): The convergence tolerance. The IPF process stops if the
+                                  maximum sum of absolute differences between current weighted
+                                  marginals and target marginals (across all constraints)
+                                  falls below this value. Defaults to `1e-4`.
+*   `total_population_target` (float, optional): If provided, the final calculated weights will be
+                                               scaled so that their sum equals this target. If `None`,
+                                               the weights will sum to the total of the first
+                                               constraint table. Defaults to `None`.
+
+**Attributes:**
+
+*   `weights` (pd.Series): A Pandas Series containing the calculated IPF weights, aligned with the
+                           index of the input `seed_df`. Available after `fit()` is called.
+*   `converged_` (bool): `True` if the IPF process converged within `max_iterations`, `False` otherwise.
+*   `iterations_done_` (int): The number of iterations performed during the last `fit()` call.
+
+**Methods:**
+
+*   `fit()`
+    *   Performs the Iterative Proportional Fitting procedure. This method modifies the
+        `self.weights` attribute in place. It logs information about the fitting process,
+        including convergence status.
+    *   **Raises:** `ValueError` for invalid inputs (e.g., empty seed/constraints, mismatched column names).
+
+*   `sample(num_rows: int) -> pd.DataFrame`
+    *   Samples `num_rows` from the original `seed_df` with replacement, using the calculated
+        `self.weights` as sampling probabilities.
+    *   **Parameters:**
+        *   `num_rows` (int): The number of synthetic records to generate.
+    *   **Returns:** `pd.DataFrame` containing the synthetic population.
+    *   **Raises:** `RuntimeError` if `fit()` has not been called successfully or if weights sum to zero.
+
+---
 
 *This API reference will be updated as the project evolves and new features are added.*
 ```

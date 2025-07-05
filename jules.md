@@ -765,5 +765,123 @@ This file logs actions, decisions, and observations made by the Jules agent whil
 *   **Action:**
     *   Reviewed `StatsNZAPIClient` and `populate fetch-data` CLI. Confirmed suitability for downloading aggregate tables for IPF. No code changes needed for this specific use case.
     *   Updated `docs/usage.md` by adding a new workflow example: "Generating a Population with IPF using StatsNZ Aggregate Data". This section details using `fetch-data` to get constraint tables and then using them with `synthesize-ipf`.
+
+## Session: 2024-07-31 (Parameter-Driven Seed Generation - Design)
+
+*   **Task:** Roadmap V4 - Phase 2, Task 2.1: Design Parameter-Driven Seed Generation.
+*   **Sub-Task (Current):** Design Seed Parameter Configuration File Format (e.g., `seed_params.yaml`).
+
+*   **Objective:** Define a YAML structure that allows users to specify parameters for generating seed microdata when no actual seed data is available. This seed data can then be used as input for IPF or other processes. The generation will initially focus on independent columns.
+
+*   **Proposed `seed_params.yaml` Structure:**
+    ```yaml
+    # --- seed_params.yaml (Example) ---
+    # Description: Configuration for generating seed microdata from parameters.
+
+    # Target number of rows for the generated seed dataset.
+    # Can be overridden by a CLI option if the generation is triggered via CLI.
+    num_rows: 10000
+
+    # List of columns to generate, with their types and parameters.
+    columns:
+      - name: "PersonID"       # Column name
+        sdtype: "id"           # SDV data type (see SDV docs for available sdtypes)
+        id_details:            # Specifics for 'id' type
+          type: "integer_sequential" # Options: "integer_sequential", "uuid"
+          # start_value: 1       # Optional: for integer_sequential, default is 0 or 1
+
+      - name: "Age"
+        sdtype: "numerical"
+        computer_representation: "Int64" # SDV computer representation (e.g., Int64, Float, Boolean)
+        distribution:
+          type: "gaussian"     # Distribution type. Options: "gaussian", "uniform", "beta", "gamma", "lognormal", "custom_list"
+          # Parameters for 'gaussian':
+          mean: 40.5
+          std: 12.5
+          # Parameters for 'uniform':
+          # low: 18
+          # high: 65
+          # Parameters for 'beta': (alpha, beta, low, high) - low/high optional for scaling 0-1 to new range
+          # alpha: 2
+          # beta: 5
+          # low: 18 # Optional scale param
+          # high: 80 # Optional scale param
+          # Parameters for 'gamma': (shape, scale, low) - low optional for shifting
+          # shape: 2.0
+          # scale: 10.0
+          # low: 18 # Optional shift param
+          # Parameters for 'lognormal': (mean of log, std of log, low) - mean/std are for underlying normal, low for shift
+          # mean: 3.5 # Mean of the underlying normal distribution
+          # std: 0.8  # Std dev of the underlying normal distribution
+          # low: 0    # Optional shift param
+          # Parameters for 'custom_list':
+          # values: [10, 20, 30, 40, 50] # List of values to sample from
+          # probabilities: [0.1, 0.2, 0.3, 0.2, 0.2] # Optional: probabilities for each value, must sum to 1. If omitted, uniform.
+        constraints:           # Optional constraints for numerical values
+          min: 0               # Clip generated values to this minimum
+          max: 100             # Clip generated values to this maximum
+          # unique: false      # Optional: if true, try to ensure unique values (might be hard with distributions)
+          # nullable: 0.05     # Optional: proportion of nulls (0.0 to 1.0) - Future
+
+      - name: "Sex"
+        sdtype: "categorical"
+        # computer_representation: "Categorical" # Often inferred by SDV or pandas
+        distribution:
+          type: "categorical_probabilities" # Specific type for categorical probabilities
+          categories: ["Male", "Female", "Other"]
+          probabilities: [0.48, 0.50, 0.02] # Must sum to 1. If omitted, assumes uniform.
+        # constraints:
+          # nullable: 0.01 # Future
+
+      - name: "Region"
+        sdtype: "categorical"
+        distribution:
+          type: "categorical_uniform" # Specific type for uniform categorical
+          categories: ["North", "South", "East", "West", "Central"]
+          # If 'probabilities' is missing, it implies uniform distribution over categories.
+
+      - name: "Income"
+        sdtype: "numerical"
+        computer_representation: "Float"
+        distribution:
+          type: "lognormal" # For lognormal, mean and std are of the underlying normal distribution
+          mean: 10.5  # Example: log(36000) approx 10.5
+          std: 0.6    # Example: standard deviation of log(income)
+        constraints:
+          min: 1000 # Example minimum income
+          # nullable: 0.1 # Future
+
+      - name: "RegistrationDate"
+        sdtype: "datetime"
+        datetime_details:      # SDV metadata style for datetimes
+          format: "%Y-%m-%d"   # Format for parsing if string dates are generated, or for output.
+        distribution:
+          type: "uniform_datetime"
+          start_date: "2020-01-01" # ISO format dates
+          end_date: "2023-12-31"
+        # constraints:
+          # nullable: 0.02 # Future
+    ```
+
+*   **Key Elements of the Design:**
+    *   `num_rows`: Global number of seed records.
+    *   `columns`: A list, where each item defines a column.
+        *   `name`: Column name.
+        *   `sdtype`: SDV semantic data type (e.g., 'numerical', 'categorical', 'datetime', 'id').
+        *   `computer_representation`: (Optional) SDV computer representation.
+        *   `id_details` (for `sdtype: "id"`): Specifies `type` ("integer_sequential", "uuid") and optional `start_value`.
+        *   `datetime_details` (for `sdtype: "datetime"`): Specifies `format`.
+        *   `distribution`: A dictionary specifying the distribution `type` and its parameters.
+            *   Supported types initially: "gaussian", "uniform", "lognormal" (for numerical); "categorical_probabilities", "categorical_uniform" (for categorical); "uniform_datetime" (for datetime). "custom_list" for sampling from a predefined list.
+            *   Parameters specific to the distribution type.
+        *   `constraints`: (Optional) For `min`, `max` clipping on numericals. Nullable/Unique are future considerations.
+
+*   **Rationale:**
+    *   Structure is intended to be clear and extensible for more distributions/parameters later.
+    *   Maps well to independent column generation using NumPy/Pandas.
+    *   Contains SDV-related fields (`sdtype`, `computer_representation`, `datetime_details`) to facilitate later conversion to full SDV metadata if this seed is used as input for further SDV modeling (e.g., in the `attribute_synthesis` module).
+    *   The decision for initial implementation is **Approach A (independent columns)** to directly satisfy "generate from parameters/distributions". Correlations will not be modeled at this seed generation stage.
+
+*   **Next Step:** Implement `SeedGenerator` class in `seed_generator.py` to parse this YAML and generate data.
 ---
 ```
