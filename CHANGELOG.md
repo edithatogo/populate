@@ -22,6 +22,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     *   The existing SDV-based microdata synthesis capabilities are now considered secondary for the immediate term, potentially for generating seed microdata for IPF or for advanced attribute enhancement on an IPF-generated base population.
     *   Updated `roadmap.md` to **Roadmap V4**, reflecting this new strategy. Key elements include phases for IPF engine research/implementation, parameter-driven seed generation (using SDV), multi-constraint IPF, cohort analysis integration, and then advanced SDV integration, evaluation, and packaging.
     *   Logged this pivot and new strategy outline in `jules.md`.
+*   **IPF Engine Research Planning & Custom IPF Design:**
+    *   Defined key research questions and decision criteria for evaluating `populationsim` or other IPF libraries.
+    *   Conducted a simulated evaluation of `populationsim` and, due to lack of specific library details, made a preliminary decision to proceed with a custom IPF implementation.
+    *   Designed the `IPFSynthesizer` class and core N-dimensional IPF algorithm structure. (Roadmap V4 - Task 1.1 planning & design)
+*   **IPF Synthesizer (Basic Custom Implementation) & CLI Integration:**
+    *   Implemented `IPFSynthesizer` class in `ipf_synthesizer.py` with `fit` and `sample` methods for custom IPF.
+    *   Added `synthesize-ipf` command to `cli.py` to use `IPFSynthesizer`.
+    *   Added unit tests for `IPFSynthesizer` and its CLI command.
+    *   Updated documentation for the new IPF functionality. (Roadmap V4 - Tasks 1.2, 1.5, 1.7)
 
 ### Deprecated
 *   N/A

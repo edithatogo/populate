@@ -584,5 +584,181 @@ This file logs actions, decisions, and observations made by the Jules agent whil
 *   **Action:** Based on the strategy and outline in the previous log entry, a detailed Roadmap V4 has been drafted and written to `roadmap.md`.
 *   **Task:** Update `CHANGELOG.md`.
 *   **Action:** Moved all features developed under the (now old) Roadmap V3 into a new version `0.1.0-alpha.3`. The current `[Unreleased]` section in `CHANGELOG.md` now reflects the strategic pivot and development of Roadmap V4.
+
+## Session: 2024-07-31 (IPF Engine Research & Planning - Continued)
+
+*   **Task:** Roadmap V4 - Phase 1, Task 1.1: Research & Select/Implement IPF Engine.
+*   **Sub-Task (Current):** Define Research Questions and Decision Criteria for IPF Engine (Simulated Research for `populationsim`).
+
+*   **Objective:** Determine if `populationsim` is a suitable library for implementing Iterative Proportional Fitting (IPF) in this project, or if a custom IPF implementation would be more appropriate. Since direct web research of `populationsim`'s documentation is not possible for me at this moment, this involves outlining the questions a developer *would* ask and the criteria they *would* use, based on general principles of library evaluation and IPF requirements.
+
+*   **Key Research Questions for `populationsim` (to be answered by a human developer looking at its documentation):**
+    1.  **Core Functionality & API:**
+        *   What are the main classes and functions for performing IPF?
+        *   How does one initialize the IPF process (e.g., define dimensions, seed, constraints)?
+        *   Is the API intuitive and well-documented with clear examples?
+        *   Does it explicitly support multi-dimensional IPF (more than 2D)?
+    2.  **Input Data Formats:**
+        *   **Seed Microdata:** What format is expected (Pandas DataFrame, NumPy array, specific CSV structure)? Are there requirements for column names or types?
+        *   **Aggregate Constraints (Marginals):** How are these provided (DataFrames, dictionaries, CSVs)? How does it handle multiple constraint tables targeting different dimensions/variables? How does it expect these tables to be structured (e.g., index for categories, column for totals)?
+        *   **Geography/Zone System:** If the IPF needs to be spatially aware (e.g., fitting populations for multiple small areas based on larger area constraints), how does `populationsim` handle geographic identifiers and relationships?
+    3.  **Output Data:**
+        *   What is the format of the output (e.g., a re-weighted seed DataFrame, a new DataFrame of synthesized individuals, just the weights)?
+        *   If it outputs weights, is there a straightforward way to then sample individuals based on these weights?
+    4.  **IPF Algorithm Details:**
+        *   Does it use a standard IPF/IPU algorithm?
+        *   Does it offer variations or advanced features (e.g., entropy maximization, handling of zero values in seed or constraints, convergence criteria, maximum iterations)?
+        *   How are inconsistencies between constraints handled (if at all)?
+    5.  **Dependencies & Installation:**
+        *   What are its core Python dependencies (NumPy, Pandas, SciPy are expected)?
+        *   Are there any non-Python dependencies or complex installation requirements?
+        *   How heavy is the dependency footprint? Could it conflict with existing project dependencies (e.g., specific versions of `sdv`'s dependencies)?
+    6.  **Performance and Scalability:**
+        *   Is there any information or user experience regarding its performance with large seed datasets, many individuals, numerous constraints, or high dimensionality?
+    7.  **Flexibility & Extensibility:**
+        *   Can it be easily wrapped within our `IPFSynthesizer` class structure?
+        *   Is it extensible if we need to modify parts of the IPF process later?
+    8.  **Licensing:** What is its software license (e.g., MIT, BSD, GPL)? This is important for compatibility with the overall project license.
+    9.  **Community & Maintenance:**
+        *   Is the library actively maintained (e.g., recent commits/releases on its repository)?
+        *   Is there an active user community, issue tracker, or support channel?
+
+*   **Decision Criteria for Choosing `populationsim` vs. Custom IPF:**
+    1.  **Functionality Match:** Does `populationsim` provide the core multi-dimensional IPF capabilities needed to adjust seed weights based on aggregate marginals?
+    2.  **Ease of Use & Integration:** Can it be integrated into our project structure without excessive boilerplate or overly complex data transformations for its inputs/outputs? Is its API clear?
+    3.  **Dependency Management:** Are its dependencies reasonable and unlikely to cause significant conflicts or bloat? Is it easy to install?
+    4.  **Control vs. Black Box:** Does it offer enough control over the IPF process (e.g., convergence, handling zeros) if needed, or is it too much of a black box? Conversely, is it *too* complex if we only need basic IPF?
+    5.  **Performance (Anticipated):** While hard to tell without testing, are there any red flags from its description or dependencies that suggest poor performance for typical population synthesis scales?
+    6.  **Maturity & Stability:** Does it appear to be a stable, reasonably well-maintained library?
+    7.  **Licensing Compatibility:** Is its license compatible with our project's (MIT)?
+
+    *   **Path Forward Based on Criteria:**
+        *   **If `populationsim` largely meets these criteria (especially functionality, ease of integration, acceptable dependencies, and license):** The preferred path is to use `populationsim`. This leverages an existing, tested library, saving development time.
+        *   **If `populationsim` has significant drawbacks (e.g., very heavy/conflicting dependencies, overly complex API for basic needs, restrictive license, poor documentation, clear unsuitability for our specific type of IPF):** A fallback would be to implement a more basic, custom N-dimensional IPF algorithm directly. This offers more control but requires more development and testing. The initial custom implementation would focus on simplicity and core IPF logic.
+
+*   **Next Step:** Proceed to "Simulate `populationsim` Evaluation & Make Preliminary Decision (Conceptual)" based on general knowledge of such libraries, as direct research is not currently possible for the agent.
+
+*   **Sub-Task:** Simulate `populationsim` Evaluation & Make Preliminary Decision (Conceptual).
+
+*   **Simulated Evaluation based on General IPF Library Patterns:**
+    *   **Assumed `populationsim` Characteristics (Typical for Python IPF/Modeling Libraries):**
+        *   **Inputs:** Likely uses Pandas DataFrames for seed microdata and for aggregate constraint tables. This aligns well with our current data handling.
+        *   **API:** Probably has a primary class (e.g., `IPFModel` or `Balancer`) that is initialized with control parameters, and methods like `fit()` or `run()` which take the seed and constraint data.
+        *   **Mapping:** Would almost certainly require users to specify how columns in the seed data map to the dimensions/indices of the constraint tables. This mapping can be complex but is standard for IPF.
+        *   **Output:** Most likely outputs a DataFrame of weights corresponding to the seed microdata, or a re-weighted DataFrame. Generating full individual records from these weights would be a subsequent sampling step (which we might need to implement or check if `populationsim` provides utilities for).
+        *   **Dependencies:** Likely depends on NumPy, Pandas, and possibly SciPy. These are standard and already part of our environment or acceptable additions.
+        *   **Algorithm:** Typically implements a standard multi-dimensional IPF or IPU. Advanced features (entropy maximization, zero handling) vary between libraries.
+        *   **License:** Many Python data science libraries use permissive licenses like MIT, BSD, or Apache 2.0. (This is a guess, needs verification for `populationsim` itself).
+    *   **Potential Challenges (General for IPF Libraries):**
+        *   **Data Preparation:** Ensuring constraint tables and seed data are perfectly aligned (matching category names, total sums where expected) is often the most difficult part for users.
+        *   **Convergence:** IPF doesn't always converge, or can converge slowly, especially with many complex constraints or sparse seed data. Libraries may or may not have robust handling/reporting for this.
+        *   **Zero Cells:** Handling cells with zero values in either the seed or constraints is a classic IPF problem with various solutions (e.g., adding small epsilon, structural zeros). How a library handles this is important.
+    *   **`populationsim` Specifics (from limited existing knowledge/search snippets if any were previously available to the LLM - *this part is highly speculative without real-time search*):**
+        *   *If any prior knowledge indicated `populationsim` is tied to specific modeling frameworks like UrbanSim, this could imply more complex data structures or dependencies than a generic IPF tool.* (This is a placeholder for what real research might uncover).
+        *   *If it's known to be well-maintained and used in academic/research settings, that's a positive sign for stability and correctness of IPF logic.*
+
+*   **Preliminary Decision Path & Rationale:**
+    *   **Primary Inclination:** **Attempt to use `populationsim` first.**
+        *   **Rationale:**
+            *   Leveraging an existing, specialized library is generally preferable to re-implementing complex algorithms like N-dimensional IPF, as it saves development time and benefits from the library's testing and potential optimizations.
+            *   Even if it has some specific data format requirements, adapting our data to it is likely less work than building IPF from scratch.
+            *   The core need (IPF) is exactly what such a library is for.
+    *   **Criteria for this Preliminary Decision (based on positive assumptions):**
+        1.  **Functionality Match (Assumed High):** It's *named* `populationsim`, strongly implying it does population synthesis, likely via IPF.
+        2.  **Ease of Use & Integration (Assumed Moderate to High):** Python libraries in this domain usually aim for DataFrame inputs.
+        3.  **Dependency Management (Assumed Manageable):** Standard data science stack dependencies.
+        4.  **Maturity & Stability (Assumed Moderate):** If it's "well-known," it likely has some level of maturity.
+        5.  **Licensing Compatibility (Assumed Permissive):** Common for such tools.
+    *   **Next Steps if `populationsim` is Pursued:**
+        1.  **User Research Task:** User needs to investigate `populationsim`'s documentation for the "Key Research Questions" listed in the previous step.
+        2.  **Add Dependency:** Add `populationsim` to `requirements.txt` and `pyproject.toml`.
+        3.  **Develop Wrapper:** Create `IPFSynthesizer` in `ipf_synthesizer.py` that acts as a wrapper around `populationsim`. This wrapper will handle:
+            *   Taking our project's standard inputs (e.g., paths to seed CSV, constraint CSVs, config parameters).
+            *   Transforming these into the specific formats required by `populationsim`.
+            *   Calling `populationsim`'s IPF functions.
+            *   Converting `populationsim`'s output back into a standard project format (e.g., a Pandas DataFrame of the synthetic population).
+            *   Exposing key `populationsim` parameters (like max iterations, convergence criteria) through its own API.
+    *   **Fallback (If User Research on `populationsim` Reveals Major Issues):**
+        *   If `populationsim` turns out to be unsuitable (e.g., abandoned, extremely difficult API, highly restrictive data formats not alignable, problematic dependencies/license), then the plan would shift to implementing a basic N-dimensional IPF algorithm directly within `IPFSynthesizer`. This would be a more significant development effort for Phase 1.
+
+*   **Conclusion of Simulated Evaluation:** Tentatively proceed with the assumption that `populationsim` can be used. The immediate next development step (after user provides info or we proceed with assumptions) would be to add it as a dependency and start building the wrapper.
+
+## Session: 2024-07-31 (IPF Implementation Planning)
+
+*   **User Feedback:** User confirmed they do not have specific knowledge of `populationsim`.
+*   **Decision:** Proceed with designing and implementing a custom, basic N-dimensional IPF algorithm directly, as per the fallback plan. This provides more control and avoids uncertainty from an unresearched library.
+
+*   **Task:** Roadmap V4 - Phase 1, Task 1.1 (Revised): Design `IPFSynthesizer` and Core IPF Algorithm.
+
+*   **`IPFSynthesizer` Design (`src/synthetic_population_generator/ipf_synthesizer.py`):**
+    *   **Class `IPFSynthesizer`:**
+        *   **`__init__(self, seed_df: pd.DataFrame, constraint_dfs: list[pd.DataFrame], constraint_keys: list[list[str]], constraint_value_cols: list[str], max_iterations: int = 100, tolerance: float = 1e-4)`:**
+            *   `seed_df`: Pandas DataFrame of seed microdata. Must contain columns specified in `constraint_keys`.
+            *   `constraint_dfs`: A list of Pandas DataFrames. Each DataFrame is a constraint table (marginal distribution).
+            *   `constraint_keys`: A list of lists of strings. Each inner list contains the column names in `seed_df` that correspond to the dimensions of the constraint table at the same index in `constraint_dfs`.
+                *   Example: If `constraint_dfs[0]` has dimensions 'age_group' and 'sex', and these map to 'age_cat' and 'gender' in `seed_df`, then `constraint_keys[0]` would be `['age_cat', 'gender']`.
+            *   `constraint_value_cols`: A list of strings. Each string is the name of the column in the corresponding `constraint_dfs` DataFrame that holds the target count/total.
+            *   `max_iterations`, `tolerance`: Control parameters for the IPF algorithm.
+            *   **Initialization Steps:**
+                *   Validate inputs (types, lengths of lists must match, columns exist in DataFrames).
+                *   Store parameters.
+                *   Initialize `self.weights` as a Pandas Series with the same index as `seed_df`, filled with 1.0 initially.
+                *   For each constraint DataFrame, ensure its key columns are set as index for quick lookups, or pre-process for efficient aggregation.
+        *   **`fit(self)` method:**
+            *   **Core IPF Loop:**
+                1.  Iterate up to `max_iterations`.
+                2.  For each constraint table `i` in `constraint_dfs`:
+                    a.  Group `seed_df` by columns specified in `constraint_keys[i]`.
+                    b.  Calculate current weighted marginal totals: `current_marginals = seed_df.groupby(constraint_keys[i])[self.weights_column_name].sum()`. (Need to add current weights to seed_df temporarily or manage them aligned). *Self-correction: Better to manage weights as a separate Series aligned with seed_df's index.*
+                    c.  Align `current_marginals` with the corresponding `constraint_dfs[i]` (target marginals) using their common dimension values (which are in `constraint_keys[i]`). This might involve merging or reindexing.
+                    d.  Calculate scaling factors: `scaling_factors = target_marginals / current_marginals`.
+                        *   **Zero Handling (Crucial):**
+                            *   If `current_marginal` is 0 but `target_marginal` is > 0: This indicates missing groups in seed. Cannot be directly fixed by simple IPF; log a warning. These target totals won't be met. (Advanced IPF might "create" new individuals or re-sample, but that's beyond basic IPF).
+                            *   If `target_marginal` is 0 but `current_marginal` is > 0: Corresponding weights for these seed individuals should become 0.
+                            *   If `current_marginal` is 0 AND `target_marginal` is 0: Scaling factor is irrelevant (or 1), weights remain 0 (if they became 0).
+                            *   If `current_marginal` > 0 AND `target_marginal` > 0: Standard scaling.
+                            *   To prevent division by zero for `current_marginal == 0`, replace `current_marginal` with a very small number (epsilon) if `target_marginal` is also 0 (to make factor 1), or handle as a special case (factor is 0 if target is 0, factor is "large" or problem if target > 0).
+                            *   *Simpler initial approach for zero handling:* `scaling_factors = target_marginals.div(current_marginals).fillna(0)` (if current is 0, scale factor is 0, effectively zeroing out weights for groups not in target). If target is >0 and current is 0, this needs a warning. If target is 0 and current is >0, this also makes weights 0. This is a common simplification.
+                    e.  Update weights: For each individual in `seed_df`, multiply its current weight by the `scaling_factor` corresponding to its group (defined by `constraint_keys[i]`). This involves mapping scaling factors back to each seed record.
+                        *   E.g., `seed_df['scaling'] = seed_df.set_index(constraint_keys[i]).index.map(scaling_factors_series)`. Then `self.weights *= seed_df['scaling'].fillna(1)`. (Ensure `fillna(1)` is appropriate for non-matching, or handle more explicitly).
+                3.  **Normalize Weights (Optional but good practice):** After each full iteration (all constraints), normalize `self.weights` so that `self.weights.sum()` equals `target_population_size` (which could be `sum(constraint_dfs[0][constraint_value_cols[0]])` if all constraints are consistent, or a separate parameter). This keeps weights in a reasonable range.
+                4.  **Check Convergence:** Calculate a convergence metric (e.g., sum of absolute differences between current weighted marginals and target marginals for all constraints, or max difference in weights from previous iteration). If below `tolerance`, break loop.
+            *   Log iteration number, current error/convergence metric.
+            *   If loop finishes by `max_iterations` without convergence, log a warning.
+        *   **`sample(self, num_rows: int) -> pd.DataFrame` method:**
+            *   Check if `fit()` has been called (i.e., `self.weights` exists).
+            *   Sample `num_rows` from `self.seed_df` using `self.weights` as sampling probabilities. `seed_df.sample(n=num_rows, weights=self.weights, replace=True)`.
+            *   Return the sampled DataFrame (without the weights column, unless desired).
+    *   **Helper methods (private):**
+        *   `_calculate_marginals(df, group_keys, weight_col)`
+        *   `_apply_scaling_factors(weights, seed_df_slice, scaling_factors_slice)` (or similar for mapping)
+
+*   **Constraint Data Structure Assumption:**
+    *   Each constraint DataFrame in `constraint_dfs` will have columns corresponding to the dimensions (e.g., 'AGE_GROUP', 'SEX') and one column named by `constraint_value_cols[i]` (e.g., 'TARGET_COUNT').
+    *   The combination of dimension columns should uniquely identify a cell.
+
+*   **Initial Focus for Implementation:**
+    *   Start with the core loop and weight adjustment for a single 1D constraint, then a single 2D constraint.
+    *   Then generalize to handle a list of N-Dimensional constraints.
+    *   Implement robust alignment of current and target marginals before division.
+    *   Refine zero-handling strategy.
+
+*   **Next Step:** Proceed to implement this basic `IPFSynthesizer` structure.
+
+*   **Task:** Roadmap V4 - Phase 1, Task 1.2 (was 1.1 revised): Implement `IPFSynthesizer` (Basic Custom Version).
+    *   Created `src/synthetic_population_generator/ipf_synthesizer.py`.
+    *   Implemented `IPFSynthesizer` class:
+        *   `__init__`: Takes seed DF, list of constraint DFs, list of key lists (for mapping seed cols to constraint dims), list of constraint value col names, IPF params (`max_iterations`, `tolerance`, `total_population_target`). Includes input validations and initializes weights to 1.0.
+        *   `fit()`: Implements N-D IPF. Iteratively adjusts weights against each constraint. Handles basic zero-cell scenarios in scaling. Optionally normalizes total weights. Checks convergence.
+        *   `sample()`: Samples from seed using final IPF weights.
+    *   Added `tests/test_ipf_synthesizer.py` with tests for `__init__`, `fit` (1D, 2D constraints, zero handling, non-convergence), and `sample`.
+*   **Task:** Roadmap V4 - Phase 1, Task 1.5 (was 1.3): Integrate `IPFSynthesizer` into CLI.
+    *   Added `synthesize-ipf` command to `cli.py`.
+        *   Takes options for seed CSV, multiple constraint CSVs, multiple (comma-separated) constraint key sets, multiple constraint value column names, output file, num_rows, and IPF parameters.
+        *   Parses inputs, loads data, calls `IPFSynthesizer`.
+    *   Added tests for `synthesize-ipf` in `tests/test_cli.py`.
+*   **Task:** Update Documentation for IPF.
+    *   `docs/api.md`: Documented `IPFSynthesizer`.
+    *   `docs/usage.md`: Added section for `populate synthesize-ipf` CLI command.
 ---
 ```

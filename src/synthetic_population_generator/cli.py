@@ -9,8 +9,11 @@ import pandas as pd
 # It's good practice to get a logger for the CLI module itself.
 # The actual setup_logging will be called by each command based on config.
 logger = logging.getLogger(__name__)
-import json # Moved to top
+import json
 
+
+# Make sure IPFSynthesizer is imported
+from .ipf_synthesizer import IPFSynthesizer
 
 @click.group(context_settings=dict(help_option_names=['-h', '--help']))
 @click.option('--config-file',
@@ -338,6 +341,125 @@ def synthesize(ctx, input_path, output_file, num_rows, metadata_path, model_name
         logger.error(f"An error occurred during 'synthesize': {e}", exc_info=True)
         click.secho(f"Error: Could not synthesize data. Check logs for details.", fg="red", err=True)
         click.echo(f"Exception: {type(e).__name__}: {e}", err=True)
+        ctx.exit(1)
+
+
+@populate.command("synthesize-ipf")
+@click.option('--seed-csv', type=click.Path(exists=True, dir_okay=False, readable=True), required=True,
+              help="Path to the seed microdata CSV file.")
+@click.option('--constraint-csv', '-cc', type=click.Path(exists=True, dir_okay=False, readable=True),
+              multiple=True, required=True, help="Path to a constraint table CSV file. Can be used multiple times.")
+@click.option('--constraint-keys', '-ck', type=str, multiple=True, required=True,
+              help="Comma-separated list of key column names from seed_csv for each constraint table, in order. "
+                   "Example: -ck 'age_grp,sex' -ck 'region'")
+@click.option('--constraint-values', '-cv', type=str, multiple=True, required=True,
+              help="Name of the value column in each constraint table, in order. Example: -cv target_pop -cv hh_count")
+@click.option('--output-file', '-o', type=click.Path(dir_okay=False, writable=True, resolve_path=True),
+              required=True, help="Path to save the IPF-generated synthetic population (CSV).")
+@click.option('--num-rows', '-n', type=int, required=True, help="Number of synthetic rows to generate.")
+@click.option('--max-iterations', type=int, default=100, show_default=True, help="Max iterations for IPF.")
+@click.option('--tolerance', type=float, default=1e-4, show_default=True, help="Convergence tolerance for IPF.")
+@click.option('--total-pop-target', type=float, default=None, help="Optional target total population to scale weights to.")
+@click.pass_context
+def synthesize_ipf(ctx, seed_csv, constraint_csv, constraint_keys, constraint_values,
+                   output_file, num_rows, max_iterations, tolerance, total_pop_target):
+    """
+    Generates a synthetic population using Iterative Proportional Fitting (IPF).
+
+    Requires a seed microdata CSV, and one or more constraint table CSVs.
+    For each constraint table, you must specify the corresponding key columns
+    (from the seed data) and the name of the column containing target values.
+    The order of -ck and -cv options must match the order of -cc options.
+
+    Example:
+
+      populate synthesize-ipf --seed seed.csv \\
+        -cc age_sex_constraints.csv -ck "age_group,sex" -cv "total" \\
+        -cc region_constraints.csv -ck "region" -cv "target_pop" \\
+        -o ipf_population.csv -n 10000
+    """
+    logger.info(f"Executing 'synthesize-ipf'. Seed: {seed_csv}, Constraints: {len(constraint_csv)} tables, Output: {output_file}")
+
+    if not (len(constraint_csv) == len(constraint_keys) == len(constraint_values)):
+        msg = "Error: The number of --constraint-csv, --constraint-keys, and --constraint-values options must match."
+        logger.error(msg)
+        click.secho(msg, fg="red", err=True)
+        ctx.exit(1)
+
+    parsed_constraint_keys = []
+    for k_str in constraint_keys:
+        keys = [k.strip() for k in k_str.split(',')]
+        if not all(keys): # Check for empty strings after split if k_str was just "," or had empty parts
+            msg = f"Error: Invalid format in --constraint-keys '{k_str}'. Column names cannot be empty."
+            logger.error(msg)
+            click.secho(msg, fg="red", err=True)
+            ctx.exit(1)
+        parsed_constraint_keys.append(keys)
+
+    logger.debug(f"Parsed constraint keys: {parsed_constraint_keys}")
+    logger.debug(f"Constraint value columns: {constraint_values}")
+
+    try:
+        click.echo(f"Loading seed data from '{seed_csv}'...")
+        seed_df = pd.read_csv(seed_csv)
+        if seed_df.empty:
+            click.secho(f"Error: Seed data file '{seed_csv}' is empty.", fg="red", err=True)
+            ctx.exit(1)
+        click.echo(f"Loaded {len(seed_df)} seed records.")
+
+        constraint_dfs = []
+        for i, c_path in enumerate(constraint_csv):
+            click.echo(f"Loading constraint table {i+1} from '{c_path}'...")
+            c_df = pd.read_csv(c_path)
+            if c_df.empty:
+                click.secho(f"Error: Constraint data file '{c_path}' is empty.", fg="red", err=True)
+                ctx.exit(1)
+            constraint_dfs.append(c_df)
+            click.echo(f"Loaded {len(c_df)} rows from constraint table {i+1}.")
+
+        click.echo("Initializing IPF Synthesizer...")
+        ipf_synth = IPFSynthesizer(
+            seed_df=seed_df,
+            constraint_dfs=constraint_dfs,
+            constraint_keys=parsed_constraint_keys,
+            constraint_value_cols=list(constraint_values),
+            max_iterations=max_iterations,
+            tolerance=tolerance,
+            total_population_target=total_pop_target
+        )
+
+        click.echo("Running IPF fitting process... (This may take some time)")
+        ipf_synth.fit()
+        if ipf_synth.converged_:
+            click.secho(f"IPF process converged in {ipf_synth.iterations_done_} iterations.", fg="green")
+        else:
+            click.secho(f"IPF process did not converge within {ipf_synth.max_iterations} iterations.", fg="yellow")
+
+        click.echo(f"Sampling {num_rows} synthetic records...")
+        synthetic_df = ipf_synth.sample(num_rows)
+        click.secho(f"Synthetic data generation complete ({len(synthetic_df)} rows generated).", fg="green")
+
+        synthetic_df.to_csv(output_file, index=False)
+        click.secho(f"IPF-generated synthetic population saved to '{output_file}'.", fg="green")
+
+    except FileNotFoundError as e: # Should be caught by click.Path for seed/constraints
+        logger.error(f"File not found: {e.filename}", exc_info=True)
+        click.secho(f"Error: File not found - {e.filename}", fg="red", err=True)
+        ctx.exit(1)
+    except pd.errors.EmptyDataError as e:
+        # This might be redundant if individual file checks are robust
+        logger.error(f"A CSV file is empty or unreadable: {e}", exc_info=True)
+        click.secho(f"Error: A CSV file is empty or unreadable. Please check input files.", fg="red", err=True)
+        ctx.exit(1)
+    except ValueError as ve: # Catch ValueErrors from IPFSynthesizer init or fit
+        logger.error(f"ValueError during IPF synthesis: {ve}", exc_info=True)
+        click.secho(f"Error during IPF setup or execution: {ve}", fg="red", err=True)
+        ctx.exit(1)
+    except Exception as e:
+        logger.error(f"An unexpected error occurred during 'synthesize-ipf': {e}", exc_info=True)
+        click.secho(f"Error: Could not complete IPF synthesis. Check logs for details.", fg="red", err=True)
+        click.echo(f"Exception: {type(e).__name__}: {e}", err=True)
+        ctx.exit(1)
 
 
 if __name__ == '__main__':
