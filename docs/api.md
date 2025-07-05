@@ -119,7 +119,8 @@ Allows selection from supported SDV single-table synthesizers.
 
 ## `src.synthetic_population_generator.utils`
 
-This module contains utility functions for the project.
+This module contains utility functions for the project, such as logging setup,
+configuration loading, and data filtering.
 
 ### Function `setup_logging`
 
@@ -157,6 +158,30 @@ The default configuration structure is:
 
 *   `config_path` (str, optional): Path to the YAML configuration file. Defaults to `"config.yaml"` in the current working directory.
 *   **Returns:** `dict` containing the loaded configuration, or the default configuration in case of errors.
+
+### Function `filter_dataframe`
+
+```python
+filter_dataframe(df: pd.DataFrame, conditions: dict) -> pd.DataFrame
+```
+
+Filters a Pandas DataFrame based on a dictionary of conditions.
+
+**Args:**
+*   `df` (pd.DataFrame): The DataFrame to filter.
+*   `conditions` (dict): A dictionary where keys are column names and values define the filter.
+    Supported condition formats for values:
+    *   Exact match: `"exact_value"`  (e.g., `{"country": "NZ"}`)
+    *   List of exact matches (OR logic): `["value1", "value2"]` (e.g., `{"region": ["Auckland", "Wellington"]}`)
+    *   Comparison: `[operator_string, value]` (e.g., `{"age": [">", 18], "income": ["<=", 50000]}`)
+        Supported operators: `">", "<", ">=", "<=", "==", "!="`.
+
+**Returns:**
+*   `pd.DataFrame`: The filtered DataFrame.
+
+**Raises:**
+*   `ValueError`: If a column in conditions is not in the DataFrame or an invalid operator is used (though operator validation is currently basic).
+*   `TypeError`: If `df` is not a DataFrame or `conditions` is not a dictionary. Pandas may also raise `TypeError` for incompatible data type comparisons.
 
 ---
 

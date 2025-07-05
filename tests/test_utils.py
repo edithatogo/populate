@@ -174,4 +174,142 @@ def test_utils_main_block(mock_setup_logging, mock_load_config, caplog):
     assert "Logging setup complete based on configuration." in caplog.text
     assert "Loaded configuration: {'logging': {'level': 'WARNING'}, 'statsnz_api': {'api_key': 'fakekey123'}}" in caplog.text
     assert "StatsNZ API Key found in config: ********e123" in caplog.text # Masked key
+
+# Need to import pandas for the test_filter_dataframe tests
+import pandas as pd
+from src.synthetic_population_generator.utils import filter_dataframe
+
+
+# --- Tests for filter_dataframe ---
+@pytest.fixture
+def sample_df_for_filtering():
+    data = {
+        'name': ['Alice', 'Bob', 'Charlie', 'David', 'Eve', 'Frank'],
+        'age': [25, 30, 22, 30, 28, 45],
+        'city': ['Auckland', 'Wellington', 'Auckland', 'Christchurch', 'Wellington', 'Auckland'],
+        'income': [50000, 80000, 45000, 90000, 75000, 120000],
+        'valid': [True, False, True, True, False, True]
+    }
+    return pd.DataFrame(data)
+
+def test_filter_dataframe_no_conditions(sample_df_for_filtering):
+    df_filtered = filter_dataframe(sample_df_for_filtering, {})
+    pd.testing.assert_frame_equal(df_filtered, sample_df_for_filtering)
+
+def test_filter_dataframe_exact_match_string(sample_df_for_filtering):
+    conditions = {"city": "Auckland"}
+    df_filtered = filter_dataframe(sample_df_for_filtering, conditions)
+    expected_data = {
+        'name': ['Alice', 'Charlie', 'Frank'], 'age': [25, 22, 45], 'city': ['Auckland', 'Auckland', 'Auckland'],
+        'income': [50000, 45000, 120000], 'valid': [True, True, True]
+    }
+    pd.testing.assert_frame_equal(df_filtered.reset_index(drop=True), pd.DataFrame(expected_data).reset_index(drop=True))
+
+def test_filter_dataframe_exact_match_int(sample_df_for_filtering):
+    conditions = {"age": 30}
+    df_filtered = filter_dataframe(sample_df_for_filtering, conditions)
+    expected_data = {
+        'name': ['Bob', 'David'], 'age': [30, 30], 'city': ['Wellington', 'Christchurch'],
+        'income': [80000, 90000], 'valid': [False, True]
+    }
+    pd.testing.assert_frame_equal(df_filtered.reset_index(drop=True), pd.DataFrame(expected_data).reset_index(drop=True))
+
+def test_filter_dataframe_exact_match_bool(sample_df_for_filtering):
+    conditions = {"valid": True}
+    df_filtered = filter_dataframe(sample_df_for_filtering, conditions)
+    assert len(df_filtered) == 4
+    assert all(df_filtered['valid'])
+
+def test_filter_dataframe_list_inclusion(sample_df_for_filtering):
+    conditions = {"city": ["Auckland", "Christchurch"]}
+    df_filtered = filter_dataframe(sample_df_for_filtering, conditions)
+    assert len(df_filtered) == 4
+    assert all(city in ["Auckland", "Christchurch"] for city in df_filtered['city'])
+
+def test_filter_dataframe_comparison_gt(sample_df_for_filtering):
+    conditions = {"age": [">", 28]}
+    df_filtered = filter_dataframe(sample_df_for_filtering, conditions)
+    expected_names = ['Bob', 'David', 'Frank']
+    assert sorted(df_filtered['name'].tolist()) == sorted(expected_names)
+
+def test_filter_dataframe_comparison_lte(sample_df_for_filtering):
+    conditions = {"income": ["<=", 75000]}
+    df_filtered = filter_dataframe(sample_df_for_filtering, conditions)
+    expected_names = ['Alice', 'Charlie', 'Eve']
+    assert sorted(df_filtered['name'].tolist()) == sorted(expected_names)
+
+def test_filter_dataframe_comparison_eq(sample_df_for_filtering): # Using '==' operator
+    conditions = {"age": ["==", 30]}
+    df_filtered = filter_dataframe(sample_df_for_filtering, conditions)
+    expected_names = ['Bob', 'David']
+    assert sorted(df_filtered['name'].tolist()) == sorted(expected_names)
+
+def test_filter_dataframe_comparison_ne(sample_df_for_filtering):
+    conditions = {"city": ["!=", "Auckland"]}
+    df_filtered = filter_dataframe(sample_df_for_filtering, conditions)
+    expected_names = ['Bob', 'David', 'Eve']
+    assert sorted(df_filtered['name'].tolist()) == sorted(expected_names)
+
+def test_filter_dataframe_multiple_conditions_and_logic(sample_df_for_filtering):
+    conditions = {"city": "Auckland", "age": [">", 22]} # Frank and Alice
+    df_filtered = filter_dataframe(sample_df_for_filtering, conditions)
+    expected_names = ['Alice', 'Frank']
+    assert sorted(df_filtered['name'].tolist()) == sorted(expected_names)
+
+def test_filter_dataframe_multiple_conditions_complex(sample_df_for_filtering):
+    conditions = {
+        "city": ["Wellington", "Auckland"], # Bob, Eve (Wellington), Alice, Charlie, Frank (Auckland)
+        "age": [">=", 28],                   # Bob, Eve, Alice, Frank
+        "income": ["<", 100000]             # Bob, Eve, Alice
+    }
+    df_filtered = filter_dataframe(sample_df_for_filtering, conditions)
+    expected_names = ['Alice', 'Bob', 'Eve']
+    assert sorted(df_filtered['name'].tolist()) == sorted(expected_names)
+
+def test_filter_dataframe_empty_result(sample_df_for_filtering):
+    conditions = {"name": "Zaphod"}
+    df_filtered = filter_dataframe(sample_df_for_filtering, conditions)
+    assert df_filtered.empty
+
+def test_filter_dataframe_column_not_found(sample_df_for_filtering):
+    conditions = {"non_existent_column": "value"}
+    with pytest.raises(ValueError, match="Column 'non_existent_column' not found in DataFrame"):
+        filter_dataframe(sample_df_for_filtering, conditions)
+
+def test_filter_dataframe_invalid_input_df():
+    with pytest.raises(TypeError, match="Input 'df' must be a Pandas DataFrame."):
+        filter_dataframe("not_a_dataframe", {})
+
+def test_filter_dataframe_invalid_input_conditions(sample_df_for_filtering):
+    with pytest.raises(TypeError, match="Input 'conditions' must be a dictionary."):
+        filter_dataframe(sample_df_for_filtering, "not_a_dict")
+
+def test_filter_dataframe_invalid_operator_in_list(sample_df_for_filtering):
+    # This test depends on how strictly we want to validate operator strings.
+    # The current implementation would likely try to filter normally for "is" and "not"
+    # and if the column type is not boolean, it might work or fail depending on pandas.
+    # For a more strict test, filter_dataframe would need to validate operator_str itself.
+    # For now, we test an operator that's definitely not in the list.
+    conditions = {"age": ["is_greater_than", 28]} # "is_greater_than" is not a supported operator string
+    # This will currently fall into the 'exact match' or 'list inclusion' case.
+    # If we wanted this to raise an error, the function logic would need to change.
+    # Given the current logic, this will try df[df['age'] == ['is_greater_than', 28]]
+    # or df[df['age'].isin([['is_greater_than', 28]])] which will likely result in an empty or erroring df by pandas
+    # For a more robust test, we'd expect a ValueError for an unsupported operator.
+    # As current code doesn't explicitly check for valid op strings beyond the 6, it will try list inclusion.
+    df_filtered = filter_dataframe(sample_df_for_filtering, conditions)
+    assert df_filtered.empty # because no 'age' is equal to the list ['is_greater_than', 28]
+
+def test_filter_dataframe_logs_application(sample_df_for_filtering, caplog):
+    conditions = {"age": [">", 30]}
+    with caplog.at_level(logging.INFO):
+        filter_dataframe(sample_df_for_filtering, conditions)
+    assert f"Applying filter conditions: {conditions}" in caplog.text
+    assert "Filtering complete. Original rows: 6, Filtered rows: 1" in caplog.text # Frank (45)
+
+def test_filter_dataframe_logs_empty_df_warning(sample_df_for_filtering, caplog):
+    conditions = {"age": [">", 30], "name": ["X"]} # First filter yields Frank, second makes it empty
+    with caplog.at_level(logging.WARNING):
+        filter_dataframe(sample_df_for_filtering, conditions)
+    assert "DataFrame became empty after applying filter on column 'name'" in caplog.text
 ```

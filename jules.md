@@ -473,5 +473,14 @@ This file logs actions, decisions, and observations made by the Jules agent whil
     *   **Documentation Clarification:**
         *   `docs/api.md`: Clarified metadata precedence in `PopulationSynthesizer.fit()` docstring.
         *   `docs/usage.md`: Added comments in Python examples about metadata auto-detection. Updated 'Advanced Usage' section to accurately describe all ways to provide metadata (init, fit, CLI path).
+
+*   **Task:** Roadmap V3 - Phase 1, Task 1.6: Data Filtering Utility.
+*   **Action:**
+    *   **`utils.py`**:
+        *   Implemented `filter_dataframe(df, conditions)` supporting exact match, list inclusion (OR), and comparisons (>, <, >=, <=, ==, !=). Added `pandas` import.
+    *   **`tests/test_utils.py`**: Added comprehensive tests for `filter_dataframe`.
+    *   **`cli.py`**: Implemented `populate filter-data` command with `--conditions` JSON string arg.
+    *   **`tests/test_cli.py`**: Added tests for `filter-data` CLI command.
+    *   **Documentation**: Updated `docs/api.md` for `filter_dataframe` and `docs/usage.md` for the new CLI command.
 ---
 ```

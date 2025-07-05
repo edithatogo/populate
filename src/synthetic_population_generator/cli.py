@@ -9,6 +9,8 @@ import pandas as pd
 # It's good practice to get a logger for the CLI module itself.
 # The actual setup_logging will be called by each command based on config.
 logger = logging.getLogger(__name__)
+import json # Moved to top
+
 
 @click.group(context_settings=dict(help_option_names=['-h', '--help']))
 @click.option('--config-file',
@@ -156,6 +158,87 @@ def fetch_data(ctx, collection_name, output_file, odata_filter, odata_select, od
         logger.error(f"An error occurred during 'fetch-data': {e}", exc_info=True)
         click.secho(f"Error: Could not fetch data. Check logs for details.", fg="red", err=True)
         click.echo(f"Exception: {type(e).__name__}: {e}", err=True)
+
+@populate.command("filter-data")
+@click.argument('input_csv_path',
+                type=click.Path(exists=True, dir_okay=False, readable=True),
+                metavar='INPUT_CSV')
+@click.option('--output-file', '-o',
+              type=click.Path(dir_okay=False, writable=True, resolve_path=True),
+              required=True,
+              help="Path to save the filtered data (CSV format).",
+              metavar='OUTPUT_CSV', show_default=True)
+@click.option('--conditions', '-c',
+              type=str,
+              required=True,
+              help="JSON string defining filter conditions. "
+                   "Example: '{\"age\":[\">\",18], \"city\":\"Auckland\"}'")
+@click.pass_context
+def filter_data(ctx, input_csv_path, output_file, conditions):
+    """
+    Filters rows from an INPUT_CSV based on specified CONDITIONS.
+
+    CONDITIONS must be a valid JSON string.
+    See 'utils.filter_dataframe' docstring or API docs for the condition format.
+
+    Example:
+
+      populate filter-data input.csv -o filtered.csv -c '{"age": [">", 25], "income": ["<=", 60000]}'
+    """
+    logger.info(f"Executing 'filter-data'. Input: {input_csv_path}, Output: {output_file}, Conditions: {conditions}")
+
+    try:
+        click.echo(f"Loading data from '{input_csv_path}'...")
+        input_df = pd.read_csv(input_csv_path)
+        if input_df.empty:
+            # Check if the file itself was empty or just had no data rows but headers
+            if input_df.columns.empty and open(input_csv_path).read(1): # File has content but no headers
+                 click.secho(f"Error: Input data file '{input_csv_path}' seems to be malformed or not a valid CSV.", fg="red", err=True)
+                 ctx.exit(1) # Exit with error code
+
+            click.secho(f"Warning: Input data file '{input_csv_path}' is empty (no data rows). Output will also be empty.", fg="yellow")
+            # Create an empty output file, preserving headers if they existed
+            pd.DataFrame(columns=input_df.columns).to_csv(output_file, index=False)
+            click.secho(f"Empty filtered data (with headers if present in input) saved to '{output_file}'.", fg="green")
+            return
+
+        click.echo(f"Loaded {len(input_df)} rows from input data.")
+
+        try:
+            conditions_dict = json.loads(conditions)
+            if not isinstance(conditions_dict, dict):
+                raise ValueError("Conditions JSON string must decode to a dictionary.")
+        except json.JSONDecodeError as e:
+            logger.error(f"Invalid JSON string for conditions: {conditions}. Error: {e}", exc_info=True)
+            click.secho(f"Error: Invalid JSON format for --conditions value. Details: {e}", fg="red", err=True)
+            ctx.exit(1)
+        except ValueError as e: # For our custom check
+            logger.error(f"Conditions must be a dictionary. Provided: {conditions_dict}", exc_info=True)
+            click.secho(f"Error: --conditions must be a JSON object (dictionary). Details: {e}", fg="red", err=True)
+            ctx.exit(1)
+
+        click.echo(f"Applying filter conditions: {conditions_dict}")
+        from .utils import filter_dataframe # filter_dataframe is already in .utils
+        filtered_df = filter_dataframe(input_df, conditions_dict)
+
+        click.echo(f"Filtering complete. {len(filtered_df)} rows remaining out of {len(input_df)}.")
+
+        filtered_df.to_csv(output_file, index=False)
+        click.secho(f"Filtered data saved to '{output_file}'.", fg="green")
+
+    except pd.errors.EmptyDataError:
+        logger.error(f"Input data file is empty or unreadable: {input_csv_path}", exc_info=True)
+        click.secho(f"Error: Input data file '{input_csv_path}' is empty or contains no valid CSV data.", fg="red", err=True)
+        ctx.exit(1)
+    except ValueError as ve:
+        logger.error(f"Error during filtering: {ve}", exc_info=True)
+        click.secho(f"Error applying filters: {ve}", fg="red", err=True)
+        ctx.exit(1)
+    except Exception as e:
+        logger.error(f"An unexpected error occurred during 'filter-data': {e}", exc_info=True)
+        click.secho(f"Error: Could not filter data. Check logs for details.", fg="red", err=True)
+        click.echo(f"Exception: {type(e).__name__}: {e}", err=True)
+        ctx.exit(1)
 
 
 @populate.command("synthesize")

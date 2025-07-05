@@ -252,6 +252,23 @@ The `populate` CLI provides commands for common operations. Ensure you have inst
         *   `-o, --output-file FILEPATH`: (Required) Path to save the synthetic CSV.
         *   `-n, --num-rows N`: (Required) Number of synthetic rows to generate.
         *   `--metadata-path METADATA_JSON_PATH`: Path to an SDV metadata JSON file. If not given, metadata is auto-detected.
+        *   `-m, --model-name MODEL`: Name of the SDV model to use (e.g., `FAST_ML`, `GaussianCopula`, `CTGAN`, `TVAE`). Default: `FAST_ML`.
+
+4.  **`filter-data`**: Filters rows from an input CSV based on JSON conditions.
+    ```bash
+    populate filter-data <INPUT_CSV> -o <OUTPUT_CSV> -c <CONDITIONS_JSON_STRING>
+    ```
+    *   **Example:**
+        ```bash
+        populate filter-data input.csv -o filtered.csv -c '{"age": [">", 30], "city": "Auckland"}'
+        ```
+    *   **Key Options:**
+        *   `<INPUT_CSV>`: (Required) Path to the input CSV file.
+        *   `-o, --output-file OUTPUT_CSV`: (Required) Path to save the filtered CSV.
+        *   `-c, --conditions CONDITIONS_JSON_STRING`: (Required) JSON string defining filter conditions.
+            *   Exact match: `'{"column": "value"}'`
+            *   List inclusion (OR): `'{"column": ["val1", "val2"]}'`
+            *   Comparison: `'{"column": [">", 10]}'` (Operators: `>`, `<`, `>=`, `<=`, `==`, `!=`)
 
 
 ---

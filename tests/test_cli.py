@@ -450,6 +450,107 @@ def test_synthesize_malformed_metadata_file(mock_file_open, tmp_path, caplog):
     # assert result.exit_code != 0 if we add explicit exit on error
 
 
+# --- Tests for 'filter-data' command ---
+
+@patch('src.synthetic_population_generator.utils.filter_dataframe')
+@patch('pandas.read_csv')
+@patch('pandas.DataFrame.to_csv')
+def test_filter_data_success(mock_to_csv, mock_read_csv, mock_filter_dataframe, tmp_path):
+    runner = CliRunner()
+
+    mock_input_df = pd.DataFrame({'col1': [1, 2, 3], 'col2': ['a', 'b', 'c']})
+    mock_read_csv.return_value = mock_input_df
+
+    mock_filtered_df = pd.DataFrame({'col1': [1], 'col2': ['a']})
+    mock_filter_dataframe.return_value = mock_filtered_df
+
+    input_file = tmp_path / "input_for_filter.csv"
+    input_file.touch() # Click checks for existence
+    output_file = tmp_path / "filtered_output.csv"
+    conditions_json = '{"col1": ["<", 2]}'
+
+    result = runner.invoke(populate, [
+        'filter-data', str(input_file),
+        '--output-file', str(output_file),
+        '--conditions', conditions_json
+    ])
+
+    assert result.exit_code == 0, f"CLI Error: {result.output}"
+    mock_read_csv.assert_called_once_with(str(input_file))
+    mock_filter_dataframe.assert_called_once()
+    # Check args of mock_filter_dataframe: first arg is the df, second is the dict
+    pd.testing.assert_frame_equal(mock_filter_dataframe.call_args[0][0], mock_input_df)
+    assert mock_filter_dataframe.call_args[0][1] == json.loads(conditions_json)
+
+    mock_to_csv.assert_called_once_with(str(output_file), index=False)
+    assert f"Filtered data saved to '{output_file}'." in result.output
+    assert f"Filtering complete. {len(mock_filtered_df)} rows remaining out of {len(mock_input_df)}." in result.output
+
+def test_filter_data_invalid_json_conditions(tmp_path):
+    runner = CliRunner()
+    input_file = tmp_path / "input_for_bad_json.csv"
+    # Create a minimal valid CSV to avoid read_csv error
+    pd.DataFrame({'a':[1]}).to_csv(input_file, index=False)
+    output_file = tmp_path / "output_bad_json.csv"
+    bad_conditions_json = '{"col1": "<", 2}' # Missing quote, invalid JSON
+
+    result = runner.invoke(populate, [
+        'filter-data', str(input_file),
+        '--output-file', str(output_file),
+        '--conditions', bad_conditions_json
+    ])
+
+    assert result.exit_code == 1 # Expecting exit due to error handling in CLI
+    assert "Error: Invalid JSON format for --conditions value." in result.output
+
+@patch('pandas.read_csv')
+def test_filter_data_input_file_empty_with_headers(mock_read_csv, tmp_path, caplog):
+    runner = CliRunner()
+    mock_read_csv.return_value = pd.DataFrame(columns=['col1', 'col2']) # Empty DF but with columns
+
+    input_file = tmp_path / "empty_with_headers.csv"
+    input_file.touch()
+    output_file = tmp_path / "filtered_empty_with_headers.csv"
+    conditions_json = '{"col1": 1}'
+
+    with caplog.at_level(logging.WARNING): # Capture warnings
+        result = runner.invoke(populate, [
+            'filter-data', str(input_file),
+            '--output-file', str(output_file),
+            '--conditions', conditions_json
+        ])
+
+    assert result.exit_code == 0 # Command completes by writing an empty file
+    assert f"Warning: Input data file '{input_file}' is empty (no data rows)." in result.output
+    assert f"Empty filtered data (with headers if present in input) saved to '{output_file}'." in result.output
+    # Check if the output file was actually created and is empty (or just headers)
+    assert output_file.exists()
+    df_out = pd.read_csv(output_file)
+    assert df_out.empty
+    assert list(df_out.columns) == ['col1', 'col2']
+
+
+@patch('src.synthetic_population_generator.utils.filter_dataframe')
+def test_filter_data_filter_dataframe_raises_valueerror(mock_filter_dataframe, tmp_path):
+    runner = CliRunner()
+    # Prepare a dummy input file
+    input_file = tmp_path / "input_for_filter_error.csv"
+    pd.DataFrame({'col1': [1]}).to_csv(input_file, index=False)
+    output_file = tmp_path / "output_filter_error.csv"
+    conditions_json = '{"col_not_exist": 1}'
+
+    mock_filter_dataframe.side_effect = ValueError("Column 'col_not_exist' not found")
+
+    result = runner.invoke(populate, [
+        'filter-data', str(input_file),
+        '--output-file', str(output_file),
+        '--conditions', conditions_json
+    ])
+
+    assert result.exit_code == 1
+    assert "Error applying filters: Column 'col_not_exist' not found" in result.output
+
+
 @patch('src.synthetic_population_generator.cli.PopulationSynthesizer', autospec=True)
 @patch('pandas.read_csv')
 def test_synthesize_sdv_fit_error(mock_read_csv, mock_synthesizer_class, tmp_path):

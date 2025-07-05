@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     *   Updated tests for `PopulationSynthesizer` to cover model selection and basic fitting with different models.
     *   Updated CLI tests for `synthesize` to include the `--model-name` option.
     *   Documentation (`docs/api.md`, `docs/usage.md`) updated to reflect this new feature. (Roadmap V3 - Task 1.4)
+*   **Data Filtering Utility:**
+    *   Added `utils.filter_dataframe()` for filtering DataFrames based on a conditions dictionary (supporting exact match, list inclusion, and comparisons).
+    *   Added CLI command `populate filter-data` to use this utility, taking conditions as a JSON string.
+    *   Included tests for both the utility function (`tests/test_utils.py`) and the CLI command (`tests/test_cli.py`).
+    *   Updated documentation (`docs/api.md`, `docs/usage.md`) for the new function and CLI command. (Roadmap V3 - Task 1.6)
 
 ### Changed
 *   **SDV Metadata Handling:**

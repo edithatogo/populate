@@ -52,7 +52,7 @@ def load_config(config_path="config.yaml"):
     #     logging.error(f"Error loading configuration from {config_path}: {e}")
     #     return {}
     import yaml # Added import
-    logger_utils = logging.getLogger(__name__) # Use a distinct logger name
+    logger_utils = logging.getLogger(__name__)
 
     DEFAULT_CONFIG = {
         "statsnz_api": {
@@ -108,3 +108,76 @@ if __name__ == '__main__':
         main_logger.info(f"StatsNZ API Key found in config: {'*' * len(api_key_example[:-4]) + api_key_example[-4:]}") # Masked
     else:
         main_logger.info("StatsNZ API Key not found in config or is None.")
+
+
+# Initialize logger for this module, distinct from logger_utils in load_config
+logger = logging.getLogger(__name__)
+
+def filter_dataframe(df, conditions: dict):
+    """
+    Filters a Pandas DataFrame based on a dictionary of conditions.
+
+    Args:
+        df (pd.DataFrame): The DataFrame to filter.
+        conditions (dict): A dictionary where keys are column names and values define the filter.
+            Supported condition formats for values:
+            - Exact match: "exact_value"  (e.g., {"country": "NZ"})
+            - List of exact matches (OR logic): ["value1", "value2"] (e.g., {"region": ["Auckland", "Wellington"]})
+            - Comparison: [operator_string, value] (e.g., {"age": [">", 18], "income": ["<=", 50000]})
+              Supported operators: ">", "<", ">=", "<=", "==", "!=".
+
+    Returns:
+        pd.DataFrame: The filtered DataFrame.
+
+    Raises:
+        ValueError: If a column in conditions is not in the DataFrame or an invalid operator is used.
+        TypeError: If a comparison is attempted on an unsuitable data type (though pandas might also raise this).
+    """
+    if not isinstance(df, pd.DataFrame):
+        raise TypeError("Input 'df' must be a Pandas DataFrame.")
+    if not isinstance(conditions, dict):
+        raise TypeError("Input 'conditions' must be a dictionary.")
+
+    if not conditions:
+        logger.info("No filter conditions provided. Returning original DataFrame.")
+        return df
+
+    logger.info(f"Applying filter conditions: {conditions}")
+    filtered_df = df.copy() # Work on a copy
+
+    for column, condition_value in conditions.items():
+        if column not in filtered_df.columns:
+            raise ValueError(f"Column '{column}' not found in DataFrame columns: {filtered_df.columns.tolist()}")
+
+        if isinstance(condition_value, list) and len(condition_value) == 2 and \
+           isinstance(condition_value[0], str) and condition_value[0] in ['>', '<', '>=', '<=', '==', '!=']:
+            # Comparison operator [operator, value]
+            op_str, value = condition_value
+            logger.debug(f"Applying comparison filter: {column} {op_str} {value}")
+            if op_str == '>':
+                filtered_df = filtered_df[filtered_df[column] > value]
+            elif op_str == '<':
+                filtered_df = filtered_df[filtered_df[column] < value]
+            elif op_str == '>=':
+                filtered_df = filtered_df[filtered_df[column] >= value]
+            elif op_str == '<=':
+                filtered_df = filtered_df[filtered_df[column] <= value]
+            elif op_str == '==':
+                filtered_df = filtered_df[filtered_df[column] == value]
+            elif op_str == '!=':
+                filtered_df = filtered_df[filtered_df[column] != value]
+        elif isinstance(condition_value, list) and not (len(condition_value) == 2 and condition_value[0] in ['>', '<', '>=', '<=', '==', '!=']):
+            # List of exact matches (OR logic using .isin())
+            logger.debug(f"Applying list inclusion filter: {column} in {condition_value}")
+            filtered_df = filtered_df[filtered_df[column].isin(condition_value)]
+        else:
+            # Exact match
+            logger.debug(f"Applying exact match filter: {column} == {condition_value}")
+            filtered_df = filtered_df[filtered_df[column] == condition_value]
+
+        if filtered_df.empty:
+            logger.warning(f"DataFrame became empty after applying filter on column '{column}'. Further filters will not change the result.")
+            break # No point continuing if df is empty
+
+    logger.info(f"Filtering complete. Original rows: {len(df)}, Filtered rows: {len(filtered_df)}")
+    return filtered_df
