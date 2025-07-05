@@ -4,11 +4,14 @@ from unittest.mock import patch, MagicMock
 import requests
 
 # Correct import path based on project structure
-from src.synthetic_population_generator.data_loader import StatsNZAPIClient, STATS_NZ_ODATA_API_BASE_URL
+from src.synthetic_population_generator.data_loader import StatsNZAPIClient, STATS_NZ_ODATA_API_BASE_URL, CLIENT_USER_AGENT
 import logging
 
 # Disable verbose logging from data_loader during tests unless specifically testing logging
-logging.getLogger('src.synthetic_population_generator.data_loader').setLevel(logging.WARNING)
+# You can enable it for specific tests if needed by getting the logger within the test
+# and setting its level.
+default_test_logger = logging.getLogger('src.synthetic_population_generator.data_loader')
+default_test_logger.setLevel(logging.WARNING)
 
 
 @pytest.fixture
@@ -26,15 +29,33 @@ def client_with_key():
     """StatsNZAPIClient with a test API key."""
     return StatsNZAPIClient(api_key="test_key")
 
+# Test __init__
 def test_client_initialization_no_key(client_no_key):
     assert client_no_key.api_key is None
     assert "Ocp-Apim-Subscription-Key" not in client_no_key.session.headers
+    assert client_no_key.session.headers["User-Agent"] == CLIENT_USER_AGENT
+    assert client_no_key.session.headers["Accept"] == "application/json"
+
 
 def test_client_initialization_with_key(client_with_key):
     assert client_with_key.api_key == "test_key"
     assert client_with_key.session.headers["Ocp-Apim-Subscription-Key"] == "test_key"
+    assert client_with_key.session.headers["User-Agent"] == CLIENT_USER_AGENT
 
-def test_list_collections_success(client_no_key, mock_session_get):
+def test_client_initialization_with_custom_session():
+    custom_session = requests.Session()
+    custom_session.headers.update({"X-Custom-Header": "TestValue"})
+    client = StatsNZAPIClient(api_key="custom_session_key", session=custom_session)
+
+    assert client.api_key == "custom_session_key"
+    assert client.session == custom_session
+    assert client.session.headers["Ocp-Apim-Subscription-Key"] == "custom_session_key"
+    assert client.session.headers["User-Agent"] == CLIENT_USER_AGENT # Client's UA should be added
+    assert client.session.headers["X-Custom-Header"] == "TestValue" # Custom header preserved
+
+
+# Tests for list_collections
+def test_list_collections_success_valid_format(client_no_key, mock_session_get, caplog):
     mock_response = MagicMock()
     mock_response.status_code = 200
     mock_response.json.return_value = {
@@ -45,42 +66,87 @@ def test_list_collections_success(client_no_key, mock_session_get):
     }
     mock_session_get.return_value = mock_response
 
-    collections = client_no_key.list_collections()
+    with caplog.at_level(logging.INFO):
+        collections = client_no_key.list_collections()
 
     mock_session_get.assert_called_once_with(STATS_NZ_ODATA_API_BASE_URL)
     assert len(collections) == 2
     assert collections[0]["name"] == "Collection1"
+    assert "Successfully retrieved 2 items from service root." in caplog.text
+    assert "Collection items appear to have 'name' and 'url' keys." in caplog.text
 
-def test_list_collections_empty(client_no_key, mock_session_get):
+
+def test_list_collections_success_invalid_item_format(client_no_key, mock_session_get, caplog):
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.json.return_value = {
+        "value": [
+            {"name": "Collection1", "url": "URL1"}, # Valid
+            {"title": "Collection2", "link": "URL2"}  # Missing 'name' and 'url'
+        ]
+    }
+    mock_session_get.return_value = mock_response
+    with caplog.at_level(logging.WARNING):
+        collections = client_no_key.list_collections()
+    assert len(collections) == 2
+    assert "Some collection items from service root might be missing 'name' or 'url' keys" in caplog.text
+
+
+def test_list_collections_empty_value_array(client_no_key, mock_session_get, caplog):
     mock_response = MagicMock()
     mock_response.status_code = 200
     mock_response.json.return_value = {"value": []} # Empty list
     mock_session_get.return_value = mock_response
-    collections = client_no_key.list_collections()
-    assert collections == []
 
-def test_list_collections_no_value_field(client_no_key, mock_session_get):
+    with caplog.at_level(logging.WARNING):
+        collections = client_no_key.list_collections()
+    assert collections == []
+    assert "No 'value' array found in the response from service root, or it's empty." in caplog.text
+    assert "$metadata document" in caplog.text # Check for the guidance message
+
+def test_list_collections_no_value_field_at_all(client_no_key, mock_session_get, caplog):
     mock_response = MagicMock()
     mock_response.status_code = 200
-    mock_response.json.return_value = {"other_field": "some_data"} # No 'value'
+    mock_response.json.return_value = {"other_field": "some_data"} # No 'value' field
     mock_session_get.return_value = mock_response
-    collections = client_no_key.list_collections()
-    assert collections == [] # Expect empty or specific handling
 
-def test_list_collections_http_error(client_no_key, mock_session_get):
-    mock_session_get.side_effect = requests.exceptions.HTTPError("API Error")
-    with pytest.raises(requests.exceptions.HTTPError):
+    with caplog.at_level(logging.WARNING):
+        collections = client_no_key.list_collections()
+    assert collections == []
+    assert "No 'value' array found in the response from service root, or it's empty." in caplog.text
+    assert "$metadata document" in caplog.text
+
+def test_list_collections_value_is_not_a_list(client_no_key, mock_session_get, caplog):
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.json.return_value = {"value": "this is a string, not a list"}
+    mock_session_get.return_value = mock_response
+    with caplog.at_level(logging.WARNING):
+        collections = client_no_key.list_collections()
+    assert collections == "this is a string, not a list" # The function currently returns the non-list value
+    assert "Expected 'value' at service root to be a list, but got <class 'str'>" in caplog.text
+    assert "$metadata document" in caplog.text
+
+
+def test_list_collections_http_error(client_no_key, mock_session_get, caplog):
+    mock_session_get.side_effect = requests.exceptions.HTTPError("Simulated API Error")
+    with pytest.raises(requests.exceptions.HTTPError, match="Simulated API Error"), caplog.at_level(logging.ERROR):
         client_no_key.list_collections()
+    assert "Error listing collections from OData root: Simulated API Error" in caplog.text
+    assert "$metadata document directly" in caplog.text # Check for guidance
 
-def test_list_collections_json_decode_error(client_no_key, mock_session_get):
+def test_list_collections_json_decode_error(client_no_key, mock_session_get, caplog):
     mock_response = MagicMock()
     mock_response.status_code = 200
     mock_response.json.side_effect = ValueError("JSON Decode Error")
     mock_session_get.return_value = mock_response
-    with pytest.raises(ValueError, match="JSON Decode Error"):
+    with pytest.raises(ValueError, match="JSON Decode Error"), caplog.at_level(logging.ERROR):
         client_no_key.list_collections()
+    assert "Error decoding JSON response when listing collections: JSON Decode Error" in caplog.text
+    assert "$metadata document directly" in caplog.text # Check for guidance
 
 
+# Tests for get_data_from_collection
 def test_get_data_from_collection_no_collection_name(client_no_key):
     with pytest.raises(ValueError, match="collection_name must be provided"):
         client_no_key.get_data_from_collection("")
@@ -106,7 +172,7 @@ def test_get_data_from_collection_success_single_page(client_no_key, mock_sessio
     pd.testing.assert_frame_equal(df, pd.DataFrame([{"colA": 1, "colB": "X"}, {"colA": 2, "colB": "Y"}]))
 
 
-def test_get_data_from_collection_success_multiple_pages(client_no_key, mock_session_get):
+def test_get_data_from_collection_success_multiple_pages(client_no_key, mock_session_get, caplog):
     # Page 1 response
     mock_response_page1 = MagicMock()
     mock_response_page1.status_code = 200
@@ -127,14 +193,19 @@ def test_get_data_from_collection_success_multiple_pages(client_no_key, mock_ses
     mock_session_get.side_effect = [mock_response_page1, mock_response_page2]
 
     collection_name = "TestCollection"
-    initial_params = {"$top": "3"} # This $top might be for the whole query or per page depending on API
-    df = client_no_key.get_data_from_collection(collection_name, odata_query_params=initial_params)
+    initial_params = {"$top": "3"}
+    with caplog.at_level(logging.INFO):
+        df = client_no_key.get_data_from_collection(collection_name, odata_query_params=initial_params)
 
     assert mock_session_get.call_count == 2
-    # Call 1
     mock_session_get.assert_any_call(f"{STATS_NZ_ODATA_API_BASE_URL}/{collection_name}", params=initial_params)
-    # Call 2 (nextLink URL, no initial_params as they are part of nextLink)
     mock_session_get.assert_any_call(f"{STATS_NZ_ODATA_API_BASE_URL}/TestCollection?$skipToken=abc", params=None)
+
+    assert f"Fetching page 1 from {STATS_NZ_ODATA_API_BASE_URL}/{collection_name}" in caplog.text
+    assert f"Found next page link: {STATS_NZ_ODATA_API_BASE_URL}/TestCollection?$skipToken=abc" in caplog.text
+    assert f"Fetching page 2 from {STATS_NZ_ODATA_API_BASE_URL}/TestCollection?$skipToken=abc" in caplog.text
+    assert "No more pages to fetch" in caplog.text
+    assert f"Successfully fetched 3 rows in 2 page(s) from '{collection_name}'" in caplog.text
 
     assert len(df) == 3
     expected_df = pd.DataFrame([
@@ -145,50 +216,109 @@ def test_get_data_from_collection_success_multiple_pages(client_no_key, mock_ses
     pd.testing.assert_frame_equal(df, expected_df)
 
 
-def test_get_data_from_collection_empty_result(client_no_key, mock_session_get):
+def test_get_data_from_collection_empty_result(client_no_key, mock_session_get, caplog):
     mock_response = MagicMock()
     mock_response.status_code = 200
-    mock_response.json.return_value = {"value": []} # Empty data
+    mock_response.json.return_value = {"value": []}
     mock_session_get.return_value = mock_response
 
-    df = client_no_key.get_data_from_collection("EmptyCollection")
+    with caplog.at_level(logging.WARNING):
+        df = client_no_key.get_data_from_collection("EmptyCollection")
     assert df.empty
+    assert "No data returned from collection 'EmptyCollection'" in caplog.text
 
-def test_get_data_from_collection_http_error_on_first_page(client_no_key, mock_session_get):
-    mock_session_get.side_effect = requests.exceptions.HTTPError("API Error on first page")
-    with pytest.raises(requests.exceptions.HTTPError):
-        client_no_key.get_data_from_collection("ErrorCollection")
 
-def test_get_data_from_collection_http_error_on_subsequent_page(client_no_key, mock_session_get):
+# Test specific HTTP error handling messages
+def test_get_data_from_collection_http_404_error(client_no_key, mock_session_get, caplog):
+    mock_response = MagicMock(spec=requests.Response) # Use spec for requests.Response attributes
+    mock_response.status_code = 404
+    mock_response.request = MagicMock() # Mock the request attribute of the response
+    mock_response.request.url = "http://failed/url"
+    mock_response.text = "Not Found Error Text"
+    http_error = requests.exceptions.HTTPError(response=mock_response)
+    mock_session_get.side_effect = http_error
+
+    with pytest.raises(requests.exceptions.HTTPError), caplog.at_level(logging.ERROR):
+        client_no_key.get_data_from_collection("NotFoundCollection")
+
+    assert "Collection 'NotFoundCollection' not found (404)." in caplog.text
+    assert "$metadata document" in caplog.text
+
+def test_get_data_from_collection_http_401_error(client_no_key, mock_session_get, caplog):
+    mock_response = MagicMock(spec=requests.Response)
+    mock_response.status_code = 401
+    mock_response.request = MagicMock()
+    mock_response.request.url = "http://failed/url"
+    mock_response.text = "Unauthorized"
+    http_error = requests.exceptions.HTTPError(response=mock_response)
+    mock_session_get.side_effect = http_error
+
+    with pytest.raises(requests.exceptions.HTTPError), caplog.at_level(logging.ERROR):
+        client_no_key.get_data_from_collection("AuthCollection")
+    assert "Authentication/Authorization error (401) for 'AuthCollection'." in caplog.text
+    assert "might require a valid API key" in caplog.text
+
+def test_get_data_from_collection_http_other_error(client_no_key, mock_session_get, caplog):
+    mock_response = MagicMock(spec=requests.Response)
+    mock_response.status_code = 500
+    mock_response.request = MagicMock()
+    mock_response.request.url = "http://failed/url"
+    mock_response.text = "Server Error"
+    http_error = requests.exceptions.HTTPError(response=mock_response)
+    mock_session_get.side_effect = http_error
+
+    with pytest.raises(requests.exceptions.HTTPError), caplog.at_level(logging.ERROR):
+        client_no_key.get_data_from_collection("ServerErrCollection")
+    assert "API request failed for collection 'ServerErrCollection' with status 500." in caplog.text
+    assert "Collection 'ServerErrCollection' not found (404)." not in caplog.text # Ensure specific 404 message isn't shown
+    assert "Authentication/Authorization error" not in caplog.text # Ensure specific auth message isn't shown
+
+
+def test_get_data_from_collection_http_error_on_subsequent_page(client_no_key, mock_session_get, caplog):
     mock_response_page1 = MagicMock()
     mock_response_page1.status_code = 200
     mock_response_page1.json.return_value = {
         "value": [{"id": 1}],
         "@odata.nextLink": f"{STATS_NZ_ODATA_API_BASE_URL}/ErrorCollection?$skipToken=next"
     }
-    # Let the second call (for the next page) raise an error
-    mock_session_get.side_effect = [mock_response_page1, requests.exceptions.HTTPError("API Error on second page")]
+    # Let the second call (for the next page) raise an HTTP error
+    mock_response_page2_error = MagicMock(spec=requests.Response)
+    mock_response_page2_error.status_code = 500
+    mock_response_page2_error.request = MagicMock()
+    mock_response_page2_error.request.url = f"{STATS_NZ_ODATA_API_BASE_URL}/ErrorCollection?$skipToken=next"
+    mock_response_page2_error.text = "Server Error on Page 2"
 
-    with pytest.raises(requests.exceptions.HTTPError, match="API Error on second page"):
+    mock_session_get.side_effect = [
+        mock_response_page1,
+        requests.exceptions.HTTPError(response=mock_response_page2_error)
+    ]
+
+    with pytest.raises(requests.exceptions.HTTPError), caplog.at_level(logging.ERROR):
         client_no_key.get_data_from_collection("ErrorCollection")
 
     assert mock_session_get.call_count == 2 # Should attempt both pages
+    assert "API request failed for collection 'ErrorCollection' with status 500." in caplog.text
+    assert "Server Error on Page 2" in caplog.text # Check if response text is logged
 
-def test_get_data_from_collection_json_decode_error(client_no_key, mock_session_get):
+def test_get_data_from_collection_json_decode_error(client_no_key, mock_session_get, caplog):
     mock_response = MagicMock()
     mock_response.status_code = 200
-    mock_response.json.side_effect = ValueError("Bad JSON")
+    mock_response.json.side_effect = ValueError("Bad JSON") # Simulate JSON decode error
     mock_session_get.return_value = mock_response
-    with pytest.raises(ValueError, match="Bad JSON"):
+    with pytest.raises(ValueError, match="Bad JSON"), caplog.at_level(logging.ERROR):
         client_no_key.get_data_from_collection("BadJSONCollection")
+    assert "Error processing data for collection 'BadJSONCollection': Bad JSON" in caplog.text
 
-def test_get_data_from_collection_unexpected_value_type(client_no_key, mock_session_get):
+
+def test_get_data_from_collection_unexpected_value_type(client_no_key, mock_session_get, caplog):
     mock_response = MagicMock()
     mock_response.status_code = 200
-    mock_response.json.return_value = {"value": "not_a_list"} # 'value' is not a list
+    mock_response.json.return_value = {"value": "this_is_not_a_list"}
     mock_session_get.return_value = mock_response
-    with pytest.raises(ValueError, match="OData response format error: 'value' is not a list."):
+    with pytest.raises(ValueError, match="OData response format error: 'value' is not a list for WrongFormatCollection."), \
+         caplog.at_level(logging.ERROR):
         client_no_key.get_data_from_collection("WrongFormatCollection")
+    assert "OData response format error: 'value' field was expected to be a list, but got <class 'str'> for collection 'WrongFormatCollection'." in caplog.text
 
 
 if __name__ == "__main__":
