@@ -1,0 +1,257 @@
+import click
+import logging
+
+from .utils import load_config, setup_logging
+from .data_loader import StatsNZAPIClient
+from .population_generator import PopulationSynthesizer
+import pandas as pd
+
+# It's good practice to get a logger for the CLI module itself.
+# The actual setup_logging will be called by each command based on config.
+logger = logging.getLogger(__name__)
+
+@click.group(context_settings=dict(help_option_names=['-h', '--help']))
+@click.option('--config-file',
+              default='config.yaml',
+              help='Path to the YAML configuration file. Default: ./config.yaml',
+              type=click.Path(dir_okay=False),
+              show_default=True)
+@click.option('--log-level',
+              default=None,
+              help='Override log level from config file. Options: DEBUG, INFO, WARNING, ERROR, CRITICAL.',
+              type=click.Choice(['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'], case_sensitive=False))
+@click.version_option(package_name='synthetic-population-generator', prog_name="PopuLate CLI") # Assuming pyproject.toml name
+@click.pass_context
+def populate(ctx, config_file, log_level):
+    """
+    PopuLate: A CLI tool for generating synthetic populations.
+
+    This tool facilitates fetching data from sources like Statistics New Zealand (StatsNZ)
+    and generating synthetic datasets using the Synthetic Data Vault (SDV) library.
+
+    Use --config-file to specify a custom configuration path.
+    Use --log-level to set logging verbosity for the current command.
+    """
+    ctx.ensure_object(dict)
+
+    # Load configuration
+    config = load_config(config_path=config_file)
+    ctx.obj['CONFIG'] = config
+
+    # Determine and setup logging level
+    # CLI option for log_level overrides config file, which overrides default in setup_logging()
+    final_log_level_str = log_level # From CLI option
+    if final_log_level_str is None: # Not set via CLI, try config
+        final_log_level_str = config.get("logging", {}).get("level", "INFO")
+
+    setup_logging(log_level_str=final_log_level_str)
+
+    logger.info(f"PopuLate CLI started. Effective log level: {logging.getLogger().getLevelname(logging.getLogger().getEffectiveLevel())}")
+    logger.debug(f"Using configuration file: {config_file}")
+    logger.debug(f"Loaded config: {config}")
+
+
+@populate.command("list-collections")
+@click.option('--api-key',
+              default=None,
+              help='StatsNZ API Key (Ocp-Apim-Subscription-Key). Overrides key from config file.',
+              metavar='KEY_STRING')
+@click.pass_context
+def list_collections(ctx, api_key):
+    """
+    Lists available data collections from the StatsNZ OData API root.
+
+    This command attempts to retrieve a list of collections directly from the API's
+    base URL (typically https://api.stats.govt.nz/opendata/v1). The reliability and
+    format of this list can vary by OData service.
+
+    For a definitive list of queryable collections (EntitySets), you should always
+    refer to the service's $metadata document (e.g., <SERVICE_ROOT>/$metadata).
+    """
+    config = ctx.obj['CONFIG']
+
+    # Resolve API key: command-line option > config file > None
+    final_api_key = api_key if api_key is not None else config.get("statsnz_api", {}).get("api_key")
+
+    logger.info("Attempting to list collections...")
+    try:
+        client = StatsNZAPIClient(api_key=final_api_key, config=config) # Pass full config for future use
+        collections = client.list_collections()
+
+        if collections:
+            click.echo("Available collections/entities found at the service root:")
+            for i, coll in enumerate(collections):
+                name = coll.get('name', 'N/A')
+                kind = coll.get('kind', 'N/A')
+                url = coll.get('url', 'N/A')
+                click.echo(f"  {i+1}. Name: {name:<40} Kind: {kind:<15} URL: {url}")
+        else:
+            click.echo("No collections listed directly at the service root, or the response structure was unexpected.")
+        click.echo(f"\nFor a definitive list of queryable collections (EntitySets), please inspect the $metadata document: "
+                   f"{StatsNZAPIClient.STATS_NZ_ODATA_API_BASE_URL}/$metadata") # Access class variable
+
+    except Exception as e:
+        logger.error(f"Error listing collections: {e}", exc_info=True)
+        click.echo(f"Error: Could not list collections. Check logs for details. Exception: {e}", err=True)
+
+@populate.command("fetch-data")
+@click.argument('collection_name', type=str, metavar='COLLECTION_NAME')
+@click.option('--output-file', '-o',
+              type=click.Path(dir_okay=False, writable=True, resolve_path=True),
+              required=True,
+              help="Path to save the fetched data (CSV format). Example: data/my_data.csv",
+              metavar='FILEPATH', show_default=True)
+@click.option('--odata-filter', default=None, help="OData $filter query string. Example: \"Year eq 2023 and Region eq 'Auckland'\"", metavar='\"QUERY\"')
+@click.option('--odata-select', default=None, help="OData $select query string (comma-separated columns). Example: \"Year,AgeGroup,Value\"", metavar='\"COLUMNS\"')
+@click.option('--odata-top', default=None, type=int, help="OData $top query option (number of records to fetch).", metavar='N')
+@click.option('--api-key', default=None, help='StatsNZ API Key. Overrides key from config file.', metavar='KEY_STRING')
+@click.pass_context
+def fetch_data(ctx, collection_name, output_file, odata_filter, odata_select, odata_top, api_key):
+    """
+    Fetches data from a specified StatsNZ OData COLLECTION_NAME and saves it to OUTPUT_FILE.
+
+    COLLECTION_NAME is the name of the dataset as found in the StatsNZ OData service (see $metadata).
+
+    OData parameters ($filter, $select, $top) can be used to refine the query.
+    It is highly recommended to use $top for initial exploration or $filter to limit results
+    from large collections.
+
+    Example:
+
+      populate fetch-data DPEEstimatesAndProjections -o data/population_estimates.csv \\
+          --odata-top 1000 --odata-filter "Year eq 2023 and Sex eq 'Female'" \\
+          --odata-select "Year,Age,PopulationCount,Region"
+    """
+    config = ctx.obj['CONFIG']
+    effective_api_key = api_key
+    logger.info(f"Executing 'fetch-data' for collection '{collection_name}'. Output: {output_file}")
+
+    odata_query_params = {}
+    if odata_filter:
+        odata_query_params['$filter'] = odata_filter
+    if odata_select:
+        odata_query_params['$select'] = odata_select
+    if odata_top is not None:
+        odata_query_params['$top'] = str(odata_top)
+
+    logger.debug(f"OData query parameters: {odata_query_params if odata_query_params else 'None'}")
+
+    try:
+        client = StatsNZAPIClient(api_key=effective_api_key, config=config)
+        if client.api_key:
+            logger.info("Using API key for data fetching.")
+        else:
+            logger.info("Fetching data without an API key.")
+
+        click.echo(f"Fetching data from '{collection_name}'...")
+        df = client.get_data_from_collection(collection_name, odata_query_params=odata_query_params)
+
+        if not df.empty:
+            df.to_csv(output_file, index=False)
+            click.secho(f"Successfully fetched {len(df)} rows and saved to '{output_file}'.", fg="green")
+        else:
+            click.secho(f"No data returned from collection '{collection_name}' with the given parameters.", fg="yellow")
+
+    except Exception as e:
+        logger.error(f"An error occurred during 'fetch-data': {e}", exc_info=True)
+        click.secho(f"Error: Could not fetch data. Check logs for details.", fg="red", err=True)
+        click.echo(f"Exception: {type(e).__name__}: {e}", err=True)
+
+
+@populate.command("synthesize")
+@click.argument('input_path',
+                type=click.Path(exists=True, dir_okay=False, readable=True),
+                metavar='INPUT_CSV_PATH')
+@click.option('--output-file', '-o',
+              type=click.Path(dir_okay=False, writable=True, resolve_path=True),
+              required=True,
+              help="Path to save the generated synthetic data (CSV format).",
+              metavar='FILEPATH', show_default=True)
+@click.option('--num-rows', '-n',
+              type=int,
+              required=True,
+              help="Number of synthetic rows/records to generate.",
+              metavar='N')
+@click.option('--metadata-path',
+              type=click.Path(exists=True, dir_okay=False, readable=True),
+              default=None,
+              help="Path to a JSON file containing SDV metadata. If not provided, metadata will be auto-detected by SDV.",
+              metavar='METADATA_JSON_PATH', show_default=True)
+@click.pass_context
+def synthesize(ctx, input_path, output_file, num_rows, metadata_path):
+    """
+    Generates a synthetic population from an INPUT_CSV_PATH file using SDV.
+
+    The INPUT_CSV_PATH should point to a CSV file containing the real data to model.
+
+    If --metadata-path is not provided, SDV will attempt to auto-detect the metadata
+    (column types, etc.) from the input data. For best results, providing well-defined
+    metadata is often recommended.
+
+    Example:
+
+      populate synthesize path/to/real_data.csv -o path/to/synthetic_data.csv -n 1000
+
+      populate synthesize real_data.csv -o synth_data.csv -n 500 --metadata-path my_metadata.json
+    """
+    logger.info(f"Executing 'synthesize'. Input: {input_path}, Output: {output_file}, Rows: {num_rows}, Metadata: {metadata_path if metadata_path else 'Auto-detect'}")
+
+    try:
+        click.echo(f"Loading real data from '{input_path}'...")
+        real_data_df = pd.read_csv(input_path)
+        if real_data_df.empty:
+            click.secho(f"Error: Input data file '{input_path}' is empty.", fg="red", err=True)
+            return # Or raise click.Abort()
+
+        click.echo(f"Loaded {len(real_data_df)} rows from input data.")
+
+        metadata_dict = None
+        if metadata_path:
+            click.echo(f"Loading metadata from '{metadata_path}'...")
+            try:
+                # Ensure json is imported
+                import json # Moved import here, or ideally at top of file
+                with open(metadata_path, 'r') as f:
+                    metadata_dict = json.load(f)
+                click.echo("Metadata loaded successfully.")
+            except Exception as e:
+                logger.error(f"Error loading metadata JSON from {metadata_path}: {e}", exc_info=True)
+                click.secho(f"Error: Could not load or parse metadata file '{metadata_path}'. Exception: {e}", fg="red", err=True)
+                return
+        else:
+            click.echo("No metadata file provided. SDV will attempt to auto-detect metadata.")
+
+        synthesizer = PopulationSynthesizer(metadata_dict=metadata_dict if metadata_dict else None) # Pass initially if loaded
+
+        click.echo("Fitting SDV model to the data... (This may take some time)")
+        # If metadata_dict was None initially, fit will auto-detect.
+        # If metadata_dict was loaded and passed to constructor, it will be used.
+        # We could also pass metadata_dict directly to fit() if we wanted to load it only here.
+        synthesizer.fit(real_data_df)
+        click.secho("SDV model fitting complete.", fg="green")
+
+        click.echo(f"Generating {num_rows} synthetic rows...")
+        synthetic_df = synthesizer.sample(num_rows=num_rows)
+        click.secho(f"Synthetic data generation complete ({len(synthetic_df)} rows generated).", fg="green")
+
+        synthetic_df.to_csv(output_file, index=False)
+        click.secho(f"Synthetic data saved to '{output_file}'.", fg="green")
+
+    except FileNotFoundError:
+        logger.error(f"Input data file not found: {input_path}", exc_info=True) # Should be caught by click.Path exists=True
+        click.secho(f"Error: Input data file '{input_path}' not found.", fg="red", err=True)
+    except pd.errors.EmptyDataError:
+        logger.error(f"Input data file is empty: {input_path}", exc_info=True)
+        click.secho(f"Error: Input data file '{input_path}' is empty or unreadable.", fg="red", err=True)
+    except Exception as e:
+        logger.error(f"An error occurred during 'synthesize': {e}", exc_info=True)
+        click.secho(f"Error: Could not synthesize data. Check logs for details.", fg="red", err=True)
+        click.echo(f"Exception: {type(e).__name__}: {e}", err=True)
+
+
+if __name__ == '__main__':
+    # This allows running the CLI directly using `python -m synthetic_population_generator.cli`
+    # or for development purposes.
+    # The `setup_logging` is called within the `populate` group context now.
+    populate()
+```

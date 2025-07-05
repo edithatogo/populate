@@ -52,13 +52,17 @@ logging:
 
 ## Basic Workflow
 
+The tool can be used as a Python library or via its Command Line Interface (CLI).
+
+### Using as a Python Library
+
 The core functionality involves two main steps:
 1.  **Loading data:** Fetching data from the Statistics NZ OData API.
 2.  **Generating a synthetic population:** Using the fetched data to train an SDV model and sample synthetic data.
 
 ---
 
-### Step 1: Load Data from Statistics NZ OData API
+#### Step 1: Load Data from Statistics NZ OData API
 
 The `StatsNZAPIClient` in `src.synthetic_population_generator.data_loader` is used to interact with the StatsNZ OData API (`https://api.stats.govt.nz/opendata/v1`).
 
@@ -145,14 +149,14 @@ if 'real_data_df' not in locals() or real_data_df.empty:
         'income': [50000, 60000, 45000, 90000, 75000, 120000, 55000, 80000, 100000, 62000],
         'education_level': ['Bachelors', 'Masters', 'High School', 'PhD', 'Bachelors', 'Masters', 'Bachelors', 'PhD', 'Masters', 'Bachelors']
     })
-    print("\nUsing sample placeholder data:")
-    print(real_data_df.head())
+    logger.info("\nUsing sample placeholder data:")
+    logger.info(f"Placeholder Data Head:\n{real_data_df.head()}")
 
 ```
 
 ---
 
-### Step 2: Generate Synthetic Population
+#### Step 2: Generate Synthetic Population
 
 Once you have your data in a Pandas DataFrame (from StatsNZ or another source), use the `PopulationSynthesizer` from `src.synthetic_population_generator.population_generator`.
 
@@ -182,7 +186,7 @@ else:
         synthetic_df = synthesizer.sample(num_rows=num_synthetic_rows)
 
         logger.info("Synthetic population generated successfully:")
-        print(synthetic_df.head())
+        logger.info(f"Generated Synthetic Data Head:\n{synthetic_df.head()}") # Changed from print to logger
         # print(f"\nGenerated {len(synthetic_df)} synthetic rows with {len(synthetic_df.columns)} columns.")
 
         # Optional: Save the synthetic data
@@ -198,9 +202,61 @@ else:
 ```
 
 ---
-### Example Script (`run_full_example.py`)
+### Using the Command Line Interface (CLI)
 
-You can combine these steps into a script. Create a file named `run_full_example.py` in the project root:
+The `populate` CLI provides commands for common operations. Ensure you have installed the package (e.g., `pip install .` from the project root, or `pip install synthetic-population-generator` if published).
+
+**Global Options:**
+*   `--config-file FILEPATH`: Path to your `config.yaml`. Default: `config.yaml`.
+*   `--log-level LEVEL`: Overrides log level from config. Options: `DEBUG, INFO, WARNING, ERROR, CRITICAL`.
+*   `-h, --help`: Show help message.
+*   `--version`: Show package version.
+
+**Commands:**
+
+1.  **`list-collections`**: Lists available data collections from the StatsNZ OData API root.
+    ```bash
+    populate list-collections
+    populate list-collections --api-key "YOUR_API_KEY"
+    ```
+    *Note: This provides a speculative list. Always check the `$metadata` document of the service for definitive collection names.*
+
+2.  **`fetch-data`**: Fetches data from a specified StatsNZ OData collection.
+    ```bash
+    populate fetch-data <COLLECTION_NAME> -o <output_file.csv> [OPTIONS]
+    ```
+    *   **Example:**
+        ```bash
+        populate fetch-data DPEEstimatesAndProjections -o data/estimates.csv --odata-top 500 --odata-filter "Year eq 2023"
+        ```
+    *   **Key Options:**
+        *   `<COLLECTION_NAME>`: (Required) Name of the OData collection.
+        *   `-o, --output-file FILEPATH`: (Required) Path to save the CSV.
+        *   `--odata-filter "QUERY"`: Filter data (e.g., `"Year eq 2023 and Sex eq 'Female'"`).
+        *   `--odata-select "COLUMNS"`: Select specific columns (e.g., `"Year,Age,Value"`).
+        *   `--odata-top N`: Fetch only the top N records.
+        *   `--api-key KEY_STRING`: API key, overrides config.
+
+3.  **`synthesize`**: Generates a synthetic population from an input CSV file.
+    ```bash
+    populate synthesize <input_file.csv> -o <synthetic_output.csv> -n <num_rows> [OPTIONS]
+    ```
+    *   **Example:**
+        ```bash
+        populate synthesize data/estimates.csv -o data/synthetic_estimates.csv -n 1000
+        populate synthesize data/estimates.csv -o data/synth_meta.csv -n 500 --metadata-path config/my_metadata.json
+        ```
+    *   **Key Options:**
+        *   `<INPUT_CSV_PATH>`: (Required) Path to the real data CSV.
+        *   `-o, --output-file FILEPATH`: (Required) Path to save the synthetic CSV.
+        *   `-n, --num-rows N`: (Required) Number of synthetic rows to generate.
+        *   `--metadata-path METADATA_JSON_PATH`: Path to an SDV metadata JSON file. If not given, metadata is auto-detected.
+
+
+---
+### Full Python Script Example (`run_full_example.py`)
+
+You can combine the library steps into a script. Create a file named `run_full_example.py` in the project root:
 
 ```python
 # run_full_example.py

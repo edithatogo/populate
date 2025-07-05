@@ -413,5 +413,30 @@ This file logs actions, decisions, and observations made by the Jules agent whil
     *   Created `config.yaml.example` with structure for `statsnz_api.api_key` and `logging.level`.
     *   Added `config.yaml` and other common config/secret file patterns to `.gitignore`.
     *   Updated `docs/usage.md` and `docs/api.md` to reflect the new configuration system and updated function signatures.
+
+*   **Task:** Roadmap V3 - Phase 1, Task 1.3: Command-Line Interface (CLI) - Basic Operations.
+*   **Action:** Implemented basic CLI structure and three core commands.
+    *   Added `click` to `requirements.txt` and `pyproject.toml`.
+    *   Created `src/synthetic_population_generator/cli.py`.
+    *   Defined main `@click.group() def populate(...)` with `--config-file` and `--log-level` options. Logging and config loading are handled in this group context.
+    *   Added `populate` entry point to `pyproject.toml [project.scripts]`.
+    *   Implemented `list-collections` command:
+        *   Takes `--api-key` option.
+        *   Initializes `StatsNZAPIClient`, calls `list_collections()`.
+        *   Prints results in a basic table format; includes reminder about `$metadata`.
+        *   Handles exceptions.
+    *   Implemented `fetch-data` command:
+        *   Args: `collection_name`, `--output-file`. Options: OData params (`--odata-filter`, `--odata-select`, `--odata-top`), `--api-key`.
+        *   Initializes `StatsNZAPIClient`, calls `get_data_from_collection()`.
+        *   Saves DataFrame to CSV. Handles errors.
+    *   Implemented `synthesize` command:
+        *   Args: `input_path`, `--output-file`, `--num-rows`. Option: `--metadata-path`.
+        *   Loads real data, optionally loads metadata JSON.
+        *   Initializes `PopulationSynthesizer`, fits, samples.
+        *   Saves synthetic data to CSV. Handles errors.
+    *   Refined help messages, parameter `metavar` hints, and `show_default=True` for options across all commands for better UX. Added `@click.version_option`.
+    *   Created `tests/test_cli.py` with tests for `list-collections`, `fetch-data`, and `synthesize` commands, covering success cases, option usage (like API key), and basic error handling by mocking underlying client/synthesizer logic and file I/O.
+    *   Updated `docs/usage.md` with a new major section "Using the Command Line Interface (CLI)" detailing global options and each command with examples.
+    *   Noted in `jules.md` that `README.md` could not be updated due to tool error (intended change: add line about CLI availability).
 ---
 ```

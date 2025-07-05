@@ -47,7 +47,11 @@ dev = [
     "ipykernel",
     "requests-mock>=1.9.0,<2.0.0",
     "pre-commit>=3.0.0,<4.0.0",
+    "click>=8.0,<9.0", # Added click here as well
 ]
+
+[project.scripts]
+populate = "synthetic_population_generator.cli:populate"
 
 [project.urls]
 "Homepage" = "https://github.com/your-username/synthetic-population-generator" # Replace

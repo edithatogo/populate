@@ -13,6 +13,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 *   The previous "Unreleased" section detailing Roadmap V2 development is now part of `0.1.0-alpha.2`.
 
 ### Added
+*   **Command-Line Interface (CLI):**
+    *   Added `click` dependency.
+    *   Created `src/synthetic_population_generator/cli.py` with a main `populate` command group.
+    *   Added `populate` script entry point in `pyproject.toml`.
+    *   Implemented `list-collections` subcommand to list StatsNZ OData collections.
+    *   Implemented `fetch-data` subcommand to fetch data from a StatsNZ OData collection and save to CSV.
+    *   Implemented `synthesize` subcommand to generate synthetic data from a CSV file using SDV.
+    *   CLI commands support `--config-file`, `--log-level`, and command-specific options (e.g., API keys, OData params, metadata paths).
+    *   Added tests for CLI commands in `tests/test_cli.py`.
+    *   Updated `docs/usage.md` with a section on CLI usage. (Roadmap V3 - Task 1.3)
 *   **Configuration Management:**
     *   Added `PyYAML` to `requirements.txt`.
     *   Implemented `utils.load_config()` to load settings from `config.yaml`, with defaults and error handling.

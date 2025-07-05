@@ -10,3 +10,6 @@ sdv>=1.0.0,<2.0.0  # Check latest stable SDV version
 
 # Configuration
 PyYAML>=5.0,<7.0.0
+
+# CLI
+click>=8.0,<9.0
