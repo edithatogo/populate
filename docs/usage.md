@@ -2,6 +2,23 @@
 
 This guide explains how to install and use the Synthetic Population Generator.
 
+## Configuration (Optional but Recommended)
+
+Before running the tool, you can create a `config.yaml` file in the root of the project to store settings like your StatsNZ API key and default logging level. Copy `config.yaml.example` to `config.yaml` and modify it:
+
+```yaml
+# config.yaml
+statsnz_api:
+  api_key: "YOUR_STATS_NZ_API_KEY_HERE" # Or null if not needed for your queries
+
+logging:
+  level: "INFO" # DEBUG, INFO, WARNING, ERROR, CRITICAL
+```
+
+*   The `api_key` will be used by `StatsNZAPIClient` if you don't provide one directly when initializing it.
+*   The `logging:level` will set the application-wide logging verbosity.
+*   Make sure `config.yaml` is added to your `.gitignore` if it contains sensitive keys.
+
 ## Installation
 
 ### Prerequisites
@@ -56,18 +73,24 @@ The `StatsNZAPIClient` in `src.synthetic_population_generator.data_loader` is us
 ```python
 # In your script:
 from src.synthetic_population_generator.data_loader import StatsNZAPIClient
-from src.synthetic_population_generator.utils import setup_logging
+from src.synthetic_population_generator.utils import setup_logging, load_config # Import load_config
 import logging
 import pandas as pd
 
-# Setup logging to see informational messages from the client
-setup_logging(logging.INFO)
+# Load configuration (optional, but good practice)
+config = load_config() # Looks for config.yaml by default
+
+# Setup logging based on config or defaults
+log_level_str = config.get("logging", {}).get("level", "INFO")
+setup_logging(log_level_str=log_level_str) # Pass the string from config
+
 logger = logging.getLogger(__name__)
 
-# Initialize the client
-# If you have an API key, provide it:
-# nz_client = StatsNZAPIClient(api_key="YOUR_STATS_NZ_API_KEY")
-nz_client = StatsNZAPIClient() # For datasets not requiring a key
+# Initialize the client. It will use api_key from config if not given directly.
+# nz_client = StatsNZAPIClient(api_key="DIRECT_KEY_IF_NEEDED_OVERRIDES_CONFIG", config=config)
+nz_client = StatsNZAPIClient(config=config)
+
+logger.info(f"Client initialized. API key in use: {'Yes' if nz_client.api_key else 'No'}")
 
 # --- Discovering Collection Names (Conceptual) ---
 # The client has a `list_collections()` method, but its success depends on the API's root endpoint structure.
@@ -187,18 +210,28 @@ import requests # For specific exception handling
 
 from src.synthetic_population_generator.data_loader import StatsNZAPIClient
 from src.synthetic_population_generator.population_generator import PopulationSynthesizer
-from src.synthetic_population_generator.utils import setup_logging
+from src.synthetic_population_generator.utils import setup_logging, load_config # Import load_config
 
 def main():
-    # Setup logging to see informational messages
-    setup_logging(logging.INFO) # Use logging.DEBUG for more verbosity
-    logger = logging.getLogger(__name__)
+    # Load configuration first
+    config = load_config()
 
+    # Setup logging based on config or defaults
+    log_level_str = config.get("logging", {}).get("level", "INFO")
+    setup_logging(log_level_str=log_level_str)
+
+    logger = logging.getLogger(__name__)
     logger.info("--- Starting Synthetic Population Generation Example ---")
+    logger.debug(f"Using configuration: {config}")
+
 
     # --- Step 1: Load Data from StatsNZ ---
     logger.info("\n--- Stage 1: Data Loading ---")
-    nz_client = StatsNZAPIClient() # Add api_key="YOUR_KEY" if needed
+    # Initialize client, passing the loaded config.
+    # API key from config will be used if 'api_key' is not directly passed to StatsNZAPIClient.
+    nz_client = StatsNZAPIClient(config=config)
+    logger.info(f"StatsNZAPIClient initialized. API key in use: {'Yes' if nz_client.api_key else 'No'}")
+
 
     # !!! CRITICAL: Replace with a valid collection name from StatsNZ OData $metadata !!!
     # Example: "DPEEstimatesAndProjections", "BenefitFactSheets", etc.

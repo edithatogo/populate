@@ -394,5 +394,24 @@ This file logs actions, decisions, and observations made by the Jules agent whil
 *   **Action:** Updated `tests/test_population_generator.py`.
     *   Added `import logging`.
     *   Added new tests `test_fit_model_logs_messages` and `test_sample_data_logs_messages` using the `caplog` fixture to assert that the correct messages are logged at INFO level during `fit()` and `sample()` methods respectively.
+
+*   **Task:** Roadmap V3 - Phase 1, Task 1.2: Configuration Management (`config.yaml`).
+*   **Action:** Implemented configuration loading from `config.yaml`.
+    *   Added `PyYAML` to `requirements.txt`.
+    *   Implemented `load_config()` in `utils.py`:
+        *   Loads specified YAML file (defaults to `config.yaml`).
+        *   Returns default config if file not found, empty, or malformed, with appropriate logging.
+    *   Created `tests/test_utils.py` with tests for `load_config()` (success, file not found, empty file, malformed YAML, unexpected exceptions) and updated tests for `setup_logging()`.
+    *   Integrated config into `StatsNZAPIClient.__init__`:
+        *   Accepts optional `config` dict.
+        *   Uses `api_key` from config if not directly provided, logging the source.
+        *   Updated `tests/test_data_loader.py` to test API key resolution with config.
+    *   Integrated logging level from config into `utils.setup_logging()`:
+        *   `setup_logging` now takes `log_level_str`, defaults to "INFO".
+        *   `if __name__ == '__main__'` blocks in `utils.py`, `data_loader.py`, `population_generator.py` updated to use `load_config()` then `setup_logging()`.
+        *   Updated tests for `setup_logging` in `tests/test_utils.py`.
+    *   Created `config.yaml.example` with structure for `statsnz_api.api_key` and `logging.level`.
+    *   Added `config.yaml` and other common config/secret file patterns to `.gitignore`.
+    *   Updated `docs/usage.md` and `docs/api.md` to reflect the new configuration system and updated function signatures.
 ---
 ```

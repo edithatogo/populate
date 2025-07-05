@@ -13,7 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 *   The previous "Unreleased" section detailing Roadmap V2 development is now part of `0.1.0-alpha.2`.
 
 ### Added
-*   N/A (New features will be listed as they are completed in this phase)
+*   **Configuration Management:**
+    *   Added `PyYAML` to `requirements.txt`.
+    *   Implemented `utils.load_config()` to load settings from `config.yaml`, with defaults and error handling.
+    *   `StatsNZAPIClient` in `data_loader.py` can now receive its API key from `config.yaml`.
+    *   Logging level can now be set globally via `logging.level` in `config.yaml`, used by `utils.setup_logging()`.
+    *   Created `config.yaml.example` and added `config.yaml` to `.gitignore`.
+    *   Updated documentation (`docs/usage.md`, `docs/api.md`) and tests (`tests/test_utils.py`, `tests/test_data_loader.py`) to reflect these changes. (Roadmap V3 - Task 1.2)
 
 ### Deprecated
 *   N/A

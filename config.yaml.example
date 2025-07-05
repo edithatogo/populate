@@ -1,0 +1,31 @@
+# Example configuration for the Synthetic Population Generator (PopuLate)
+# Copy this file to 'config.yaml' and customize it for your environment.
+
+statsnz_api:
+  # API Key for StatsNZ OData API (Ocp-Apim-Subscription-Key)
+  # Obtain this from StatsNZ if required for the datasets you intend to access.
+  # If set to null or omitted, the client will attempt requests without an API key.
+  api_key: null # Or "YOUR_STATS_NZ_API_KEY_HERE"
+
+  # Placeholder for future default OData query parameters. Not yet implemented in client.
+  # default_odata_params:
+  #   $top: 1000
+  #   # $select: "column1,column2,column3"
+
+  # Placeholder for future named common queries. Not yet implemented.
+  # common_queries:
+  #   - name: "PopulationEstimates2023"
+  #     collection_name: "DPEEstimatesAndProjections" # Replace with actual collection name
+  #     params:
+  #       $filter: "Year eq 2023"
+  #   - name: "AnotherQuery"
+  #     collection_name: "SomeOtherCollection"
+  #     params:
+  #       $filter: "Category eq 'ABC' and Value gt 100"
+  #       $select: "FieldA,FieldB"
+
+logging:
+  # Default logging level for the application.
+  # Valid levels: DEBUG, INFO, WARNING, ERROR, CRITICAL (case-insensitive)
+  level: "INFO"
+```

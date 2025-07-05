@@ -8,18 +8,38 @@ CLIENT_USER_AGENT = "PopuLateSyntheticPopulationGenerator/0.1.0"
 logger = logging.getLogger(__name__)
 
 class StatsNZAPIClient:
-    def __init__(self, api_key: str = None, session: requests.Session = None):
+    def __init__(self, api_key: str = None, session: requests.Session = None, config: dict = None):
         """
         Initializes the API client for the StatsNZ OData API.
+
+        The API key can be provided directly or loaded from the `config` dictionary.
+        If an `api_key` is provided directly, it takes precedence over the one in `config`.
 
         Args:
             api_key (str, optional): The API key (Ocp-Apim-Subscription-Key) for authenticated access.
                                      StatsNZ may require this for certain datasets. Check their documentation.
                                      Defaults to None.
             session (requests.Session, optional): A requests Session object to use for making HTTP requests.
-                                                 If None, a new session will be created.
+                                                 If None, a new session will be created. Defaults to None.
+            config (dict, optional): A configuration dictionary, typically loaded from `config.yaml`.
+                                     Expected to have a structure like:
+                                     `{'statsnz_api': {'api_key': 'YOUR_KEY'}}`.
+                                     Defaults to None.
         """
-        self.api_key = api_key
+        resolved_api_key = api_key # Direct api_key takes precedence
+
+        if resolved_api_key is None and config:
+            resolved_api_key = config.get("statsnz_api", {}).get("api_key")
+            if resolved_api_key:
+                logger.info("Using StatsNZ API key from configuration file.")
+            else:
+                logger.info("No StatsNZ API key provided directly or found in configuration. Proceeding without API key.")
+        elif resolved_api_key:
+             logger.info("Using StatsNZ API key provided directly to client.")
+        else:
+            logger.info("No StatsNZ API key provided. Proceeding without API key.")
+
+        self.api_key = resolved_api_key
         self.headers = {
             "Accept": "application/json",
             "User-Agent": CLIENT_USER_AGENT
@@ -157,12 +177,23 @@ class StatsNZAPIClient:
 
 
 if __name__ == '__main__':
-    from src.synthetic_population_generator.utils import setup_logging
-    setup_logging(logging.INFO)
+    from src.synthetic_population_generator.utils import setup_logging, load_config
+
+    # Load configuration first
+    config = load_config() # Tries 'config.yaml' by default
+
+    # Setup logging based on config
+    log_level_str = config.get("logging", {}).get("level", "INFO").upper()
+    numeric_log_level = getattr(logging, log_level_str, logging.INFO)
+    setup_logging(level=numeric_log_level)
 
     logger.info("Initializing StatsNZ API Client for example...")
-    # nz_client = StatsNZAPIClient(api_key="YOUR_API_KEY_IF_NEEDED")
-    nz_client = StatsNZAPIClient()
+    # Client initialization will now also check the loaded 'config' for an API key
+    # if 'api_key' argument is not provided directly.
+    # nz_client = StatsNZAPIClient(api_key="DIRECT_KEY_OVERRIDES_CONFIG", config=config)
+    nz_client = StatsNZAPIClient(config=config)
+
+    logger.info(f"Client initialized. API key in use: {'Yes' if nz_client.api_key else 'No'}")
 
     logger.info("\n--- Example 1: List available collections (speculative) ---")
     try:

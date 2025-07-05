@@ -151,3 +151,9 @@ workspace.xml
 synthetic_population.csv
 output/
 results/
+
+# Configuration files (users should not commit their actual secrets)
+config.yaml
+*.env
+.env.*
+secrets.py

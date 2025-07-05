@@ -9,15 +9,26 @@ This module is responsible for fetching and loading data from the Statistics NZ 
 ### Class `StatsNZAPIClient`
 
 ```python
-StatsNZAPIClient(api_key: str = None, session: requests.Session = None)
+StatsNZAPIClient(api_key: str = None, session: requests.Session = None, config: dict = None)
 ```
 
 Client to interact with the StatsNZ OData API (`https://api.stats.govt.nz/opendata/v1`).
 
+The API key can be provided directly or loaded from the `config` dictionary.
+If an `api_key` is provided directly, it takes precedence over the one in `config`.
+
 **Parameters:**
 
-*   `api_key` (str, optional): The API key (Ocp-Apim-Subscription-Key) for authenticated access. Defaults to `None`.
-*   `session` (requests.Session, optional): A `requests.Session` object to use for making HTTP requests. If `None`, a new session is created internally. Useful for custom session configurations (e.g., proxies, retries).
+*   `api_key` (str, optional): The API key (Ocp-Apim-Subscription-Key) for authenticated access.
+                                 StatsNZ may require this for certain datasets. Check their documentation.
+                                 Defaults to `None`.
+*   `session` (requests.Session, optional): A `requests.Session` object to use for making HTTP requests.
+                                             If `None`, a new session will be created. Defaults to `None`.
+*   `config` (dict, optional): A configuration dictionary, typically loaded from `config.yaml` via
+                               `utils.load_config()`. Expected to have a structure like:
+                               `{'statsnz_api': {'api_key': 'YOUR_KEY'}}`. If provided, the API key
+                               from this config will be used if `api_key` parameter is not set.
+                               Defaults to `None`.
 
 **Attributes:**
 
@@ -100,27 +111,39 @@ This module contains utility functions for the project.
 ### Function `setup_logging`
 
 ```python
-setup_logging(level=logging.INFO)
+setup_logging(log_level_str: str = "INFO", default_level=logging.INFO)
 ```
 
-Sets up basic application-wide logging to standard output.
+Sets up basic application-wide logging to standard output. Clears existing root handlers before configuring.
 
 **Parameters:**
 
-*   `level` (int, optional): The logging level (e.g., `logging.INFO`, `logging.DEBUG`). Defaults to `logging.INFO`. Messages at this level and higher will be output.
+*   `log_level_str` (str, optional): The desired logging level as a string (e.g., "DEBUG", "INFO", "WARNING").
+                                       Defaults to "INFO". Case-insensitive.
+*   `default_level` (int, optional): The `logging` module level (e.g., `logging.INFO`) to use if `log_level_str` is invalid.
+                                       Defaults to `logging.INFO`.
 
 ### Function `load_config`
 
 ```python
-load_config(config_path="config.yaml") -> dict
+load_config(config_path: str = "config.yaml") -> dict
 ```
 
-(Placeholder) Intended to load configuration from a YAML file. **Currently not implemented** and returns an empty dictionary with a log warning.
+Loads configuration from a YAML file. If the file is not found, is empty, or contains errors,
+it logs a warning/error and returns a default configuration dictionary.
+
+The default configuration structure is:
+```python
+{
+    "statsnz_api": {"api_key": None},
+    "logging": {"level": "INFO"}
+}
+```
 
 **Parameters:**
 
-*   `config_path` (str, optional): Path to the configuration file. Defaults to `"config.yaml"`.
-*   **Returns:** `dict` (currently an empty dictionary).
+*   `config_path` (str, optional): Path to the YAML configuration file. Defaults to `"config.yaml"` in the current working directory.
+*   **Returns:** `dict` containing the loaded configuration, or the default configuration in case of errors.
 
 ---
 

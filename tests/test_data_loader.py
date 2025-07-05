@@ -42,6 +42,39 @@ def test_client_initialization_with_key(client_with_key):
     assert client_with_key.session.headers["Ocp-Apim-Subscription-Key"] == "test_key"
     assert client_with_key.session.headers["User-Agent"] == CLIENT_USER_AGENT
 
+def test_client_initialization_with_config_api_key(caplog):
+    config = {"statsnz_api": {"api_key": "config_key_456"}}
+    with caplog.at_level(logging.INFO):
+        client = StatsNZAPIClient(config=config)
+    assert client.api_key == "config_key_456"
+    assert client.session.headers["Ocp-Apim-Subscription-Key"] == "config_key_456"
+    assert "Using StatsNZ API key from configuration file." in caplog.text
+
+def test_client_initialization_direct_api_key_overrides_config(caplog):
+    config = {"statsnz_api": {"api_key": "config_key_789"}}
+    with caplog.at_level(logging.INFO):
+        client = StatsNZAPIClient(api_key="direct_key_123", config=config)
+    assert client.api_key == "direct_key_123"
+    assert client.session.headers["Ocp-Apim-Subscription-Key"] == "direct_key_123"
+    assert "Using StatsNZ API key provided directly to client." in caplog.text
+    assert "Using StatsNZ API key from configuration file." not in caplog.text # Make sure config log isn't also there
+
+def test_client_initialization_no_api_key_in_direct_or_config(caplog):
+    config = {"statsnz_api": {"api_key": None}} # Explicitly None
+    with caplog.at_level(logging.INFO):
+        client = StatsNZAPIClient(config=config)
+    assert client.api_key is None
+    assert "Ocp-Apim-Subscription-Key" not in client.session.headers
+    assert "No StatsNZ API key provided directly or found in configuration." in caplog.text
+
+def test_client_initialization_no_api_key_and_no_config_object(caplog):
+    with caplog.at_level(logging.INFO):
+        client = StatsNZAPIClient(config=None) # No config object
+    assert client.api_key is None
+    assert "Ocp-Apim-Subscription-Key" not in client.session.headers
+    assert "No StatsNZ API key provided. Proceeding without API key." in caplog.text
+
+
 def test_client_initialization_with_custom_session():
     custom_session = requests.Session()
     custom_session.headers.update({"X-Custom-Header": "TestValue"})
