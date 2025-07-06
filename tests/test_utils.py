@@ -312,4 +312,57 @@ def test_filter_dataframe_logs_empty_df_warning(sample_df_for_filtering, caplog)
     with caplog.at_level(logging.WARNING):
         filter_dataframe(sample_df_for_filtering, conditions)
     assert "DataFrame became empty after applying filter on column 'name'" in caplog.text
+
+
+# --- Tests for combine_dataframes ---
+from src.synthetic_population_generator.utils import combine_dataframes
+
+@pytest.fixture
+def df1():
+    return pd.DataFrame({'A': [1, 2], 'B': ['x', 'y']})
+
+@pytest.fixture
+def df2():
+    return pd.DataFrame({'A': [3, 4], 'B': ['z', 'w']})
+
+@pytest.fixture
+def df3_different_cols():
+    return pd.DataFrame({'C': [10, 20], 'D': ['p', 'q']})
+
+def test_combine_dataframes_two_dfs(df1, df2):
+    combined = combine_dataframes([df1, df2])
+    assert len(combined) == 4
+    assert list(combined.columns) == ['A', 'B']
+    pd.testing.assert_frame_equal(combined, pd.concat([df1, df2], ignore_index=True))
+
+def test_combine_dataframes_one_df(df1):
+    combined = combine_dataframes([df1])
+    pd.testing.assert_frame_equal(combined, df1)
+
+def test_combine_dataframes_empty_list(caplog):
+    with caplog.at_level(logging.WARNING):
+        combined = combine_dataframes([])
+    assert combined.empty
+    assert "Input list of DataFrames is empty. Returning an empty DataFrame." in caplog.text
+
+def test_combine_dataframes_not_all_dfs(df1):
+    with pytest.raises(TypeError, match="All elements in the input list must be Pandas DataFrames."):
+        combine_dataframes([df1, "not_a_df"])
+
+def test_combine_dataframes_with_sort_and_different_cols(df1, df3_different_cols):
+    # Test with sort=True when columns are different (though sort primarily affects non-concat axis)
+    # pd.concat with sort=True might be deprecated or behavior changed.
+    # Default behavior of pd.concat(sort=False) is usually what's wanted.
+    combined = combine_dataframes([df1, df3_different_cols], sort=True) # sort=True might not do much here
+    assert len(combined) == 4
+    assert 'A' in combined.columns
+    assert 'C' in combined.columns
+    # Check that NaNs are where they should be
+    assert combined.loc[0, 'C'] is np.nan
+    assert combined.loc[2, 'A'] is np.nan
+
+
+def test_combine_dataframes_ignore_index_false(df1, df2):
+    combined = combine_dataframes([df1, df2], ignore_index=False)
+    assert list(combined.index) == [0, 1, 0, 1]
 ```

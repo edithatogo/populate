@@ -451,6 +451,8 @@ def test_synthesize_malformed_metadata_file(mock_file_open, tmp_path, caplog):
 
 
 # --- Tests for 'filter-data' command ---
+# Need to import json for one of these tests
+import json
 
 @patch('src.synthetic_population_generator.utils.filter_dataframe')
 @patch('pandas.read_csv')
@@ -572,4 +574,121 @@ def test_synthesize_sdv_fit_error(mock_read_csv, mock_synthesizer_class, tmp_pat
     assert "Error: Could not synthesize data." in result.output
     assert "SDV Fit Error" in result.output
 
+
+# --- Tests for 'combine-datasets' command ---
+
+@patch('src.synthetic_population_generator.utils.combine_dataframes')
+@patch('pandas.read_csv')
+@patch('pandas.DataFrame.to_csv')
+def test_combine_datasets_success(mock_to_csv, mock_read_csv, mock_combine_dataframes, tmp_path):
+    runner = CliRunner()
+
+    df_a = pd.DataFrame({'col': [1,2]})
+    df_b = pd.DataFrame({'col': [3,4]})
+
+    # Mock read_csv to return different DFs for different paths
+    def read_csv_side_effect(path):
+        if path == str(input_file_a):
+            return df_a
+        elif path == str(input_file_b):
+            return df_b
+        raise FileNotFoundError(f"Unexpected path in mock_read_csv: {path}")
+    mock_read_csv.side_effect = read_csv_side_effect
+
+    mock_combined_df = pd.DataFrame({'col': [1,2,3,4]})
+    mock_combine_dataframes.return_value = mock_combined_df
+
+    input_file_a = tmp_path / "input_a.csv"
+    input_file_a.touch()
+    input_file_b = tmp_path / "input_b.csv"
+    input_file_b.touch()
+    output_file = tmp_path / "combined_output.csv"
+
+    result = runner.invoke(populate, [
+        'combine-datasets',
+        '-i', str(input_file_a),
+        '-i', str(input_file_b),
+        '-o', str(output_file)
+    ])
+
+    assert result.exit_code == 0, f"CLI Error: {result.output}"
+    assert mock_read_csv.call_count == 2
+    mock_combine_dataframes.assert_called_once()
+    # Check that the list of DataFrames was passed to combine_dataframes
+    assert len(mock_combine_dataframes.call_args[0][0]) == 2
+    pd.testing.assert_frame_equal(mock_combine_dataframes.call_args[0][0][0], df_a)
+    pd.testing.assert_frame_equal(mock_combine_dataframes.call_args[0][0][1], df_b)
+
+    mock_to_csv.assert_called_once_with(str(output_file), index=False)
+    assert f"Successfully combined datasets into '{output_file}'" in result.output
+
+def test_combine_datasets_no_input_files():
+    runner = CliRunner()
+    result = runner.invoke(populate, ['combine-datasets', '-o', 'dummy.csv'])
+    assert result.exit_code != 0 # Click should error as -i is required
+    assert "Missing option" in result.output or "Error: Missing option" in result.output
+
+@patch('pandas.read_csv')
+def test_combine_datasets_one_input_file_empty(mock_read_csv, tmp_path, caplog):
+    runner = CliRunner()
+    input_file_a = tmp_path / "input_a.csv"
+    input_file_a.write_text("colA,colB\n") # Has headers but no data
+    input_file_b = tmp_path / "input_b.csv"
+    input_file_b.write_text("colA,colB\n1,x\n2,y")
+
+    # Mock read_csv to handle empty df correctly
+    def read_csv_effect(path_str):
+        if path_str == str(input_file_a):
+            return pd.read_csv(input_file_a) # Will be empty with columns
+        elif path_str == str(input_file_b):
+            return pd.read_csv(input_file_b)
+        return pd.DataFrame()
+    mock_read_csv.side_effect = read_csv_effect
+
+    output_file = tmp_path / "combined_one_empty.csv"
+
+    with patch('src.synthetic_population_generator.utils.combine_dataframes', wraps=combine_dataframes) as wrapped_combine:
+        with caplog.at_level(logging.WARNING):
+            result = runner.invoke(populate, [
+                'combine-datasets',
+                '-i', str(input_file_a),
+                '-i', str(input_file_b),
+                '-o', str(output_file)
+            ])
+
+    assert result.exit_code == 0
+    assert f"Input file '{str(input_file_a)}' contains no data rows" in caplog.text
+    # Check that combine_dataframes was still called with two DataFrames (one empty)
+    assert wrapped_combine.call_count == 1
+    assert len(wrapped_combine.call_args[0][0]) == 2
+    assert wrapped_combine.call_args[0][0][0].empty # First df is empty
+    assert not wrapped_combine.call_args[0][0][1].empty # Second is not
+
+    df_out = pd.read_csv(output_file)
+    assert len(df_out) == 2 # Should only contain data from df_b
+    pd.testing.assert_frame_equal(df_out, pd.read_csv(input_file_b))
+
+
+def test_combine_datasets_all_input_files_truly_empty(tmp_path, caplog):
+    runner = CliRunner()
+    input_file_a = tmp_path / "truly_empty_a.csv"
+    input_file_a.touch() # 0 bytes
+    input_file_b = tmp_path / "truly_empty_b.csv"
+    input_file_b.touch() # 0 bytes
+
+    output_file = tmp_path / "combined_all_truly_empty.csv"
+
+    with caplog.at_level(logging.WARNING):
+         result = runner.invoke(populate, [
+            'combine-datasets',
+            '-i', str(input_file_a),
+            '-i', str(input_file_b),
+            '-o', str(output_file)
+        ])
+
+    assert result.exit_code == 1 # Should exit with error as no valid DFs to combine
+    assert "Warning: Input file" in caplog.text # Should warn about skipping
+    assert "is empty or has no columns, skipping." in caplog.text
+    assert "Error: No valid DataFrames to combine" in result.output
+    assert not output_file.exists() # No output should be created
 ```

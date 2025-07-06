@@ -883,5 +883,48 @@ This file logs actions, decisions, and observations made by the Jules agent whil
     *   The decision for initial implementation is **Approach A (independent columns)** to directly satisfy "generate from parameters/distributions". Correlations will not be modeled at this seed generation stage.
 
 *   **Next Step:** Implement `SeedGenerator` class in `seed_generator.py` to parse this YAML and generate data.
+
+## Session: 2024-07-31 (Seed Generation & Data Combination Implementation)
+
+*   **Task:** Roadmap V4 - Phase 2, Task 2.1 (Continued): Implement Parameter-Driven Seed Generation.
+    *   **`seed_generator.py`**:
+        *   Implemented `SeedGenerator` class.
+        *   `__init__(self, params_config: dict)`: Stores parsed YAML parameters.
+        *   `generate_seed_data(self, num_rows: Optional[int] = None) -> pd.DataFrame`:
+            *   Generates data column by column based on `params_config`.
+            *   Supports 'id' (sequential, uuid), 'numerical' (gaussian, uniform, lognormal, custom_list with/without probabilities, beta, gamma), 'categorical' (uniform, probabilities, custom_list), 'datetime' (uniform).
+            *   Applies min/max constraints for numerical.
+            *   Handles `computer_representation` for basic types.
+    *   **`tests/test_seed_generator.py`**: Added comprehensive tests for `SeedGenerator`, covering all supported column types, distributions, and constraints.
+    *   **`cli.py`**:
+        *   Added `populate generate-seed` command. Takes `--params-file <path.yaml>` and optional `--output-file <out.csv>`, `--num-rows N`.
+        *   Loads params, initializes `SeedGenerator`, generates data, saves to CSV.
+    *   **`tests/test_cli.py`**: Added tests for `generate-seed` CLI command.
+    *   **Documentation**:
+        *   `docs/api.md`: Documented `SeedGenerator`.
+        *   `docs/usage.md`: Added usage for `populate generate-seed` CLI, updated `seed_params.yaml` example.
+        *   `config.yaml.example`: Added section for `ipf_synthesizer` default parameters.
+        *   `utils.py`: `load_config` updated to also load `ipf_synthesizer` defaults.
+        *   `ipf_synthesizer.py`: `IPFSynthesizer.__init__` updated to use defaults from config for `max_iterations`, `tolerance`, `total_population_target`.
+        *   `tests/test_utils.py` and `tests/test_ipf_synthesizer.py` updated for these config changes.
+
+*   **Task:** Roadmap V4 - Phase 3, Task 3.2 (Conceptual): "Separate Cohort IPF Runs" - Add Data Combination Utility.
+    *   **Objective:** To support workflows where users generate multiple synthetic datasets (e.g., for different cohorts or scenarios) and then need to combine them.
+    *   **`utils.py`**:
+        *   Implemented `combine_dataframes(dataframes: list[pd.DataFrame], add_source_column: Optional[str] = None) -> pd.DataFrame`.
+        *   Concatenates a list of DataFrames.
+        *   Optionally adds a 'source' column indicating the origin of each row (based on the input list index or later, filenames).
+    *   **`tests/test_utils.py`**: Added tests for `combine_dataframes`.
+    *   **`cli.py`**:
+        *   Added `populate combine-datasets` command.
+        *   Takes multiple input CSV paths (`--input-file path1 --input-file path2 ...`).
+        *   Outputs to a single `--output-file <out.csv>`.
+        *   Includes an option `--add-source-column [NAME]` to add a source identifier column.
+    *   **`tests/test_cli.py`**: Added tests for `combine-datasets` CLI command.
+    *   **Documentation**:
+        *   `docs/api.md`: Documented `combine_dataframes`.
+        *   `docs/usage.md`: Added usage for `populate combine-datasets` CLI. Updated the IPF workflow example to conceptually include combining results if separate cohort runs were performed.
+
+*   **Current Task (Finalizing for this session):** Update `jules.md` and `CHANGELOG.md` for all steps.
 ---
 ```

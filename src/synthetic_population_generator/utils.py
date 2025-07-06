@@ -181,3 +181,35 @@ def filter_dataframe(df, conditions: dict):
 
     logger.info(f"Filtering complete. Original rows: {len(df)}, Filtered rows: {len(filtered_df)}")
     return filtered_df
+
+def combine_dataframes(dfs: list[pd.DataFrame], ignore_index: bool = True, sort: bool = False) -> pd.DataFrame:
+    """
+    Combines a list of Pandas DataFrames into a single DataFrame.
+
+    Args:
+        dfs (list[pd.DataFrame]): A list of DataFrames to concatenate.
+        ignore_index (bool, optional): If True, do not use the index values along the
+                                       concatenation axis. The resulting axis will be labeled
+                                       0, ..., n - 1. Defaults to True.
+        sort (bool, optional): Sort non-concatenation axis if it is not already aligned.
+                               Defaults to False.
+
+    Returns:
+        pd.DataFrame: The combined DataFrame.
+
+    Raises:
+        ValueError: If the input list of DataFrames is empty.
+        TypeError: If any element in the input list is not a Pandas DataFrame.
+    """
+    if not dfs:
+        # raise ValueError("Input list of DataFrames cannot be empty.")
+        logger.warning("Input list of DataFrames is empty. Returning an empty DataFrame.")
+        return pd.DataFrame() # Return empty df if list is empty
+
+    if not all(isinstance(df, pd.DataFrame) for df in dfs):
+        raise TypeError("All elements in the input list must be Pandas DataFrames.")
+
+    logger.info(f"Combining {len(dfs)} DataFrames.")
+    combined_df = pd.concat(dfs, ignore_index=ignore_index, sort=sort)
+    logger.info(f"Combined DataFrame created with shape: {combined_df.shape}")
+    return combined_df

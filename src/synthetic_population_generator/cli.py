@@ -545,6 +545,72 @@ def generate_seed(ctx, parameters, output_seed, num_rows):
         click.echo(f"Exception: {type(e).__name__}: {e}", err=True)
         ctx.exit(1)
 
+@populate.command("combine-datasets")
+@click.option('--input-file', '-i',
+              type=click.Path(exists=True, dir_okay=False, readable=True),
+              multiple=True, required=True,
+              help="Path to an input CSV file to combine. Use this option multiple times for multiple files.",
+              metavar='INPUT_CSV')
+@click.option('--output-file', '-o',
+              type=click.Path(dir_okay=False, writable=True, resolve_path=True),
+              required=True,
+              help="Path to save the combined data CSV file.",
+              metavar='OUTPUT_CSV')
+# Add other pd.concat options if needed, e.g., --join (outer, inner), --sort
+@click.pass_context
+def combine_datasets(ctx, input_file, output_file):
+    """
+    Combines multiple CSV datasets (e.g., synthetic cohorts) into a single CSV file.
+
+    Datasets are concatenated vertically. Assumes column alignment or handles
+    misalignment by creating NaNs (default pandas.concat behavior).
+
+    Example:
+
+      populate combine-datasets -i cohort1.csv -i cohort2.csv -o combined_population.csv
+    """
+    logger.info(f"Executing 'combine-datasets'. Inputs: {input_file}, Output: {output_file}")
+
+    if len(input_file) < 1: # Should be caught by required=True if it was for a single instance, but good for multiple
+        click.secho("Error: At least one input file must be provided for combining.", fg="red", err=True)
+        ctx.exit(1)
+
+    try:
+        dfs_to_combine = []
+        click.echo(f"Loading {len(input_file)} dataset(s) for combination...")
+        for i,_file_path in enumerate(input_file):
+            click.echo(f"  Loading file {i+1}: '{_file_path}'")
+            df = pd.read_csv(_file_path)
+            if df.empty and not (df.columns.empty and open(_file_path).read(1)): # Check if it's just empty rows vs truly empty/malformed
+                 logger.warning(f"Input file '{_file_path}' contains no data rows (it might only have headers or be malformed). It will be included as such if it has columns, or skipped if it has no columns.")
+                 if df.columns.empty : # if no columns, it's likely not a valid CSV for concat
+                     click.secho(f"Warning: Input file '{_file_path}' is empty or has no columns, skipping.", fg="yellow")
+                     continue # Skip this df
+            dfs_to_combine.append(df)
+
+        if not dfs_to_combine:
+            click.secho("Error: No valid DataFrames to combine after loading input files.", fg="red", err=True)
+            ctx.exit(1)
+
+        from .utils import combine_dataframes # Ensure it's imported
+
+        click.echo(f"Combining {len(dfs_to_combine)} loaded dataset(s)...")
+        combined_df = combine_dataframes(dfs_to_combine) # Uses default ignore_index=True, sort=False
+
+        if combined_df.empty and any(not df.empty for df in dfs_to_combine):
+            # This case should ideally not happen if combine_dataframes works as expected
+            # unless all inputs were empty DFs with columns.
+            click.secho("Warning: Combined DataFrame is empty, though some input files may have had data.", fg="yellow")
+
+        combined_df.to_csv(output_file, index=False)
+        click.secho(f"Successfully combined datasets into '{output_file}' ({len(combined_df)} rows).", fg="green")
+
+    except Exception as e:
+        logger.error(f"An unexpected error occurred during 'combine-datasets': {e}", exc_info=True)
+        click.secho(f"Error: Could not combine datasets. Check logs for details.", fg="red", err=True)
+        click.echo(f"Exception: {type(e).__name__}: {e}", err=True)
+        ctx.exit(1)
+
 
 if __name__ == '__main__':
     # This allows running the CLI directly using `python -m synthetic_population_generator.cli`

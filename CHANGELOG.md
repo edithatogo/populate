@@ -22,27 +22,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     *   The existing SDV-based microdata synthesis capabilities are now considered secondary for the immediate term, potentially for generating seed microdata for IPF or for advanced attribute enhancement on an IPF-generated base population.
     *   Updated `roadmap.md` to **Roadmap V4**, reflecting this new strategy. Key elements include phases for IPF engine research/implementation, parameter-driven seed generation (using SDV), multi-constraint IPF, cohort analysis integration, and then advanced SDV integration, evaluation, and packaging.
     *   Logged this pivot and new strategy outline in `jules.md`.
-*   **IPF Engine Research Planning & Custom IPF Design:**
+*   **IPF Engine Research Planning & Custom IPF Design:** (Roadmap V4 - Task 1.1 Design)
     *   Defined key research questions and decision criteria for evaluating `populationsim` or other IPF libraries.
-    *   Conducted a simulated evaluation of `populationsim` and, due to lack of specific library details, made a preliminary decision to proceed with a custom IPF implementation.
-    *   Designed the `IPFSynthesizer` class and core N-dimensional IPF algorithm structure. (Roadmap V4 - Task 1.1 planning & design)
-*   **IPF Synthesizer (Basic Custom Implementation):**
-    *   Implemented `IPFSynthesizer` class in `ipf_synthesizer.py` with `fit` (N-D IPF logic, zero-handling, convergence) and `sample` methods.
-    *   Added comprehensive unit tests in `tests/test_ipf_synthesizer.py`. (Roadmap V4 - Task 1.2 of current plan)
-*   **CLI for IPF:**
-    *   Added `populate synthesize-ipf` command to `cli.py` for using `IPFSynthesizer`.
-    *   Supports multiple constraint tables and flexible key mapping via CLI options.
-    *   Added tests for the new CLI command in `tests/test_cli.py`. (Roadmap V4 - Task 1.4 of current plan, now 1.4 of previous iteration or 4th step in current plan)
-*   **Documentation for IPF & Data Ingestion for IPF:**
+    *   Conducted a simulated evaluation of `populationsim`. Due to lack of specific library details available to the agent, a decision was made to proceed with a custom IPF implementation.
+    *   Designed the `IPFSynthesizer` class and core N-dimensional IPF algorithm structure.
+*   **IPF Synthesizer (Basic Custom Implementation):** (Roadmap V4 - Task 1.2 Implement)
+    *   Implemented `IPFSynthesizer` class in `src/synthetic_population_generator/ipf_synthesizer.py`.
+        *   Includes `__init__` for setup, `fit` method for N-D IPF logic (zero-handling, convergence checks, optional total population target normalization), and `sample` method.
+    *   Added comprehensive unit tests in `tests/test_ipf_synthesizer.py`.
+*   **CLI for IPF:** (Roadmap V4 - Task 1.4 CLI for IPF)
+    *   Added `populate synthesize-ipf` command to `src/synthetic_population_generator/cli.py`.
+    *   Supports multiple constraint tables, flexible key mapping, and IPF control parameters via CLI options.
+    *   Added tests for the new CLI command in `tests/test_cli.py`.
+*   **Documentation for IPF & Data Ingestion for IPF:** (Roadmap V4 - Tasks 1.3 Doc Data Ingestion & 1.7 Doc IPF)
     *   Documented `IPFSynthesizer` in `docs/api.md`.
     *   Added usage instructions for `populate synthesize-ipf` in `docs/usage.md`.
-    *   Added a workflow example in `docs/usage.md` on using `populate fetch-data` to acquire aggregate tables from StatsNZ for IPF constraints. (Roadmap V4 - Tasks 1.3 and 1.7 of current plan, now 1st and 5th step in current plan)
-*   **Parameter-Driven Seed Generation:**
-    *   Designed YAML configuration format (`seed_params.yaml`) for defining parameters to generate seed microdata.
-    *   Implemented `SeedGenerator` class in `seed_generator.py` to parse parameters and generate data for various column types (ID, numerical, categorical, datetime) and distributions.
-    *   Added `populate generate-seed` CLI command.
-    *   Added comprehensive tests for `SeedGenerator` and the `generate-seed` CLI command.
-    *   Updated documentation (`docs/api.md`, `docs/usage.md`) for this feature. (Roadmap V4 - Task 2.1)
+    *   Added a workflow example in `docs/usage.md` on using `populate fetch-data` to acquire aggregate tables from StatsNZ for IPF constraints.
+*   **Parameter-Driven Seed Generation:** (Roadmap V4 - Task 2.1 Seed Generation)
+    *   Designed YAML configuration format (`seed_params.yaml`) for defining parameters (column names, types, distributions, constraints) to generate seed microdata.
+    *   Implemented `SeedGenerator` class in `src/synthetic_population_generator/seed_generator.py` to parse parameters and generate data. Supports various column types (ID, numerical, categorical, datetime) and distributions (gaussian, uniform, lognormal, beta, gamma, custom_list, categorical probabilities/uniform, uniform datetime).
+    *   Added `populate generate-seed` CLI command to `src/synthetic_population_generator/cli.py`.
+    *   Added comprehensive tests for `SeedGenerator` and the `generate-seed` CLI command in `tests/test_seed_generator.py` and `tests/test_cli.py`.
+    *   Updated documentation (`docs/api.md`, `docs/usage.md`) for this feature.
+*   **Configuration for IPF Defaults:** (Roadmap V4 - Task 2.1 part of Seed Gen, but affects IPF)
+    *   Added `ipf_synthesizer` section to `config.yaml.example` for default `max_iterations`, `tolerance`, `total_population_target`.
+    *   `IPFSynthesizer` now uses these defaults from config if not overridden.
+    *   Updated `utils.load_config()` and relevant tests.
+*   **Data Combination Utility:** (Roadmap V4 - Task 3.2 part of Cohort Analysis)
+    *   Implemented `combine_dataframes` function in `src/synthetic_population_generator/utils.py` to concatenate multiple DataFrames, with an option to add a source identifier column.
+    *   Added `populate combine-datasets` CLI command to `src/synthetic_population_generator/cli.py` for combining multiple CSV files.
+    *   Added tests for the utility function and CLI command in `tests/test_utils.py` and `tests/test_cli.py`.
+    *   Updated documentation (`docs/api.md`, `docs/usage.md`) for this feature.
 
 ### Deprecated
 *   N/A
