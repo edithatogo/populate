@@ -617,4 +617,135 @@ if __name__ == '__main__':
     # or for development purposes.
     # The `setup_logging` is called within the `populate` group context now.
     populate()
+
+# --- New Command: compare-data ---
+from .comparison import compare_columns # Import the comparison function
+
+def format_comparison_results_text(results: dict) -> str:
+    """Formats the comparison results into a human-readable text block."""
+    output_lines = ["\n--- Column Comparison Report ---"]
+
+    for col_name, data in results.items():
+        output_lines.append(f"\nColumn: '{col_name}' (Type: {data.get('type', 'N/A')})")
+        output_lines.append("-" * (len(col_name) + 18)) # Dynamic underline
+
+        metrics1 = data.get('df1_metrics', {})
+        metrics2 = data.get('df2_metrics', {})
+
+        if 'error' in metrics1 and metrics1.get('status') != "N/A": # status N/A is default, error is specific
+            output_lines.append(f"  File 1: {metrics1['error']}")
+        if 'error' in metrics2 and metrics2.get('status') != "N/A":
+            output_lines.append(f"  File 2: {metrics2['error']}")
+
+        # Determine all unique metric keys from both, preferring df1_metrics if no errors
+        # and then df2_metrics if no errors.
+        metric_keys = []
+        if 'error' not in metrics1:
+            metric_keys.extend(k for k in metrics1.keys() if k not in metric_keys and k != 'status' and k != 'error')
+        if 'error' not in metrics2:
+            metric_keys.extend(k for k in metrics2.keys() if k not in metric_keys and k != 'status' and k != 'error')
+
+        # Fallback if both have errors but different keys (unlikely with current structure but robust)
+        if not metric_keys and ('error' in metrics1 or 'error' in metrics2):
+            if 'error' in metrics1 and metrics1.get('status') != "N/A":
+                 metric_keys.extend(k for k in metrics1.keys() if k not in metric_keys and k != 'status')
+            if 'error' in metrics2 and metrics2.get('status') != "N/A":
+                 metric_keys.extend(k for k in metrics2.keys() if k not in metric_keys and k != 'status')
+
+
+        if not metric_keys and data.get('type') == 'not_found': # If column not found in either
+             pass # Error messages already added
+
+        elif not metric_keys:
+            output_lines.append("  No metrics available for comparison (column might be missing or types incompatible).")
+
+
+        max_key_len = max(len(k) for k in metric_keys) if metric_keys else 0
+
+        for key in sorted(metric_keys): # Sort for consistent output
+            val1_str = str(metrics1.get(key, "N/A"))
+            val2_str = str(metrics2.get(key, "N/A"))
+            output_lines.append(f"  {key:<{max_key_len}} : {val1_str:<15} (File1) | {val2_str:<15} (File2)")
+
+    output_lines.append("\n--- End of Report ---")
+    return "\n".join(output_lines)
+
+@populate.command("compare-data")
+@click.option('--file1',
+              type=click.Path(exists=True, dir_okay=False, readable=True),
+              required=True,
+              help="Path to the first CSV file for comparison (e.g., baseline or real data).")
+@click.option('--file2',
+              type=click.Path(exists=True, dir_okay=False, readable=True),
+              required=True,
+              help="Path to the second CSV file for comparison (e.g., synthetic data).")
+@click.option('--columns', '-cols',
+              type=str,
+              required=True,
+              help="Comma-separated list of column names to compare. Example: 'Age,Income,City'")
+# Future: Add --output-format (text, json, csv), --output-file options
+@click.pass_context
+def compare_data(ctx, file1, file2, columns):
+    """
+    Compares specified columns between two CSV datasets (file1 and file2).
+
+    Calculates and displays key summary statistics for numerical and categorical
+    columns side-by-side. This helps in evaluating the similarity between
+    the two datasets, for instance, a real dataset and a synthetic one.
+
+    Example:
+
+      populate compare-data --file1 real_data.csv --file2 synthetic_data.csv --columns "Age,Region,Income"
+    """
+    logger.info(f"Executing 'compare-data'. File1: {file1}, File2: {file2}, Columns: {columns}")
+
+    try:
+        cols_list = [col.strip() for col in columns.split(',') if col.strip()]
+        if not cols_list:
+            click.secho("Error: No valid column names provided in --columns option.", fg="red", err=True)
+            ctx.exit(1)
+
+        logger.debug(f"Columns to compare: {cols_list}")
+
+        click.echo(f"Loading data from File 1: '{file1}'...")
+        df1 = pd.read_csv(file1)
+        click.echo(f"Loading data from File 2: '{file2}'...")
+        df2 = pd.read_csv(file2)
+
+        if df1.empty and df2.empty:
+            click.secho("Warning: Both input files are empty. No comparison to perform.", fg="yellow")
+            return
+        elif df1.empty:
+            click.secho(f"Warning: File 1 ('{file1}') is empty.", fg="yellow")
+        elif df2.empty:
+            click.secho(f"Warning: File 2 ('{file2}') is empty.", fg="yellow")
+
+        click.echo("Performing column comparison...")
+        comparison_results = compare_columns(df1, df2, cols_list)
+
+        # Format and print results
+        formatted_output = format_comparison_results_text(comparison_results)
+        click.echo(formatted_output)
+
+        # logger.debug(f"Raw comparison results: {json.dumps(comparison_results, indent=2, default=str)}")
+
+
+    except FileNotFoundError as e: # Should be caught by click.Path exists=True
+        logger.error(f"File not found: {e.filename}", exc_info=True)
+        click.secho(f"Error: File not found - {e.filename}", fg="red", err=True)
+        ctx.exit(1)
+    except pd.errors.EmptyDataError as e:
+        # This can happen if a file exists but is truly empty (0 bytes) or unparseable as CSV
+        logger.error(f"Pandas EmptyDataError: {e} for one of the files.", exc_info=True)
+        click.secho(f"Error: One of the input files is empty or not valid CSV. Details: {e}", fg="red", err=True)
+        ctx.exit(1)
+    except ValueError as ve:
+        logger.error(f"ValueError during data comparison: {ve}", exc_info=True)
+        click.secho(f"Error during data comparison: {ve}", fg="red", err=True)
+        ctx.exit(1)
+    except Exception as e:
+        logger.error(f"An unexpected error occurred during 'compare-data': {e}", exc_info=True)
+        click.secho(f"Error: Could not compare data. Check logs for details.", fg="red", err=True)
+        click.echo(f"Exception: {type(e).__name__}: {e}", err=True)
+        ctx.exit(1)
 ```

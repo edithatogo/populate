@@ -58,6 +58,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 *   **Cohort Workflow Documentation:** (Roadmap V4 - Phase 3.2 Documentation)
     *   Created `docs/cohort_workflows.md` with a detailed step-by-step example for synthesizing multiple cohorts (e.g., 'Young/Urban' vs. 'Old/Rural') using `filter-data`, `synthesize-ipf`, and `combine-datasets`. Includes mock data definitions and CLI command sequences.
     *   Updated `docs/usage.md` with a new section "Advanced Workflow: Cohort-Based Synthesis" that introduces the concept and links to the detailed guide in `cohort_workflows.md`.
+*   **Basic Data Comparison Feature:** (Roadmap V4 - Task 3.4)
+    *   Added `src/synthetic_population_generator/comparison.py` module with functions:
+        *   `get_numerical_metrics`: Calculates mean, std, median, min, max, count, nulls for numerical series.
+        *   `get_categorical_metrics`: Calculates unique count, mode, mode frequency/percentage, nulls for categorical series.
+        *   `compare_columns`: Compares specified columns between two DataFrames, returning a structured dictionary of metrics. Handles missing columns and type differences.
+    *   Added `populate compare-data` CLI command:
+        *   Takes two input CSV files and a list of columns to compare.
+        *   Outputs a human-readable text report of side-by-side summary statistics.
+    *   Added comprehensive unit tests for the `comparison.py` module (`tests/test_comparison.py`) and the new CLI command (`tests/test_cli.py`).
+    *   Updated `docs/usage.md` with instructions for `populate compare-data` and `docs/api.md` with documentation for the `comparison` module.
 
 ### Deprecated
 *   N/A

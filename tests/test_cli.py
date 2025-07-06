@@ -691,4 +691,182 @@ def test_combine_datasets_all_input_files_truly_empty(tmp_path, caplog):
     assert "is empty or has no columns, skipping." in caplog.text
     assert "Error: No valid DataFrames to combine" in result.output
     assert not output_file.exists() # No output should be created
+
+
+# --- Tests for 'compare-data' command ---
+from src.synthetic_population_generator.comparison import compare_columns # For patching
+
+@patch('src.synthetic_population_generator.cli.compare_columns')
+@patch('pandas.read_csv')
+def test_compare_data_success(mock_read_csv, mock_compare_columns, tmp_path):
+    runner = CliRunner()
+
+    df1_mock = pd.DataFrame({'Age': [20, 30]})
+    df2_mock = pd.DataFrame({'Age': [21, 31]})
+
+    def read_csv_side_effect_compare(path):
+        if path == str(file1_path):
+            return df1_mock
+        elif path == str(file2_path):
+            return df2_mock
+        raise FileNotFoundError(f"Mock read_csv error for path: {path}")
+    mock_read_csv.side_effect = read_csv_side_effect_compare
+
+    mock_comparison_result = {
+        'Age': {
+            'type': 'numerical',
+            'df1_metrics': {'mean': 25.0, 'std': 7.07},
+            'df2_metrics': {'mean': 26.0, 'std': 7.07}
+        }
+    }
+    mock_compare_columns.return_value = mock_comparison_result
+
+    file1_path = tmp_path / "f1.csv"
+    file1_path.touch()
+    file2_path = tmp_path / "f2.csv"
+    file2_path.touch()
+    columns_to_compare = "Age"
+
+    result = runner.invoke(populate, [
+        'compare-data',
+        '--file1', str(file1_path),
+        '--file2', str(file2_path),
+        '--columns', columns_to_compare
+    ])
+
+    assert result.exit_code == 0, f"CLI Error: {result.output}"
+    assert mock_read_csv.call_count == 2
+
+    # Check compare_columns was called correctly
+    # The first positional arg to compare_columns should be df1, second df2, third list of columns
+    assert mock_compare_columns.call_count == 1
+    call_args = mock_compare_columns.call_args[0]
+    pd.testing.assert_frame_equal(call_args[0], df1_mock)
+    pd.testing.assert_frame_equal(call_args[1], df2_mock)
+    assert call_args[2] == ['Age']
+
+    assert "--- Column Comparison Report ---" in result.output
+    assert "Column: 'Age' (Type: numerical)" in result.output
+    assert "mean" in result.output # Check if metric keys are present
+    assert "25.0" in result.output # Check if values are present
+    assert "26.0" in result.output
+    assert "--- End of Report ---" in result.output
+
+
+def test_compare_data_no_columns_provided(tmp_path):
+    runner = CliRunner()
+    file1_path = tmp_path / "f1_nocols.csv"
+    file1_path.touch()
+    file2_path = tmp_path / "f2_nocols.csv"
+    file2_path.touch()
+
+    result = runner.invoke(populate, [
+        'compare-data',
+        '--file1', str(file1_path),
+        '--file2', str(file2_path),
+        '--columns', "" # Empty string for columns
+    ])
+    assert result.exit_code == 1 # Expect error
+    assert "Error: No valid column names provided" in result.output
+
+def test_compare_data_file_not_found():
+    runner = CliRunner()
+    result = runner.invoke(populate, [
+        'compare-data',
+        '--file1', 'nonexistent1.csv',
+        '--file2', 'nonexistent2.csv', # Click will also error on this one if first passes
+        '--columns', 'Age'
+    ])
+    assert result.exit_code != 0 # Click handles this
+    assert "Error: Invalid value for '--file1'" in result.output or \
+           "Error: Invalid value for '--file2'" in result.output # Depending on which it checks first
+    assert "does not exist" in result.output
+
+
+@patch('pandas.read_csv')
+def test_compare_data_empty_input_file(mock_read_csv, tmp_path):
+    runner = CliRunner()
+
+    file1_path = tmp_path / "empty1.csv"
+    file1_path.touch()
+    file2_path = tmp_path / "valid2.csv"
+    file2_path.write_text("Age\n30") # Make file2 valid
+
+    # Simulate file1 being empty
+    def read_csv_effect(path_str):
+        if path_str == str(file1_path):
+            return pd.DataFrame() # Empty DataFrame
+        elif path_str == str(file2_path):
+            return pd.read_csv(file2_path) # Valid DataFrame
+        return pd.DataFrame()
+    mock_read_csv.side_effect = read_csv_effect
+
+    result = runner.invoke(populate, [
+        'compare-data',
+        '--file1', str(file1_path),
+        '--file2', str(file2_path),
+        '--columns', 'Age'
+    ])
+
+    assert result.exit_code == 0 # Command should still run, but warn
+    assert f"Warning: File 1 ('{str(file1_path)}') is empty." in result.output
+    # It should still try to compare, and compare_columns should handle empty df for one side.
+    assert "--- Column Comparison Report ---" in result.output
+
+
+@patch('src.synthetic_population_generator.cli.compare_columns')
+@patch('pandas.read_csv')
+def test_compare_data_comparison_logic_error(mock_read_csv, mock_compare_columns, tmp_path):
+    runner = CliRunner()
+
+    df_mock = pd.DataFrame({'Age': [20]})
+    mock_read_csv.return_value = df_mock # Both files return same mock
+
+    mock_compare_columns.side_effect = ValueError("Simulated error in comparison logic")
+
+    file1_path = tmp_path / "f1_err.csv"
+    file1_path.touch()
+    file2_path = tmp_path / "f2_err.csv"
+    file2_path.touch()
+
+    result = runner.invoke(populate, [
+        'compare-data',
+        '--file1', str(file1_path),
+        '--file2', str(file2_path),
+        '--columns', 'Age'
+    ])
+
+    assert result.exit_code == 1
+    assert "Error during data comparison: Simulated error in comparison logic" in result.output
+
+@patch('src.synthetic_population_generator.cli.compare_columns')
+@patch('pandas.read_csv')
+def test_compare_data_column_not_in_one_file_output(mock_read_csv, mock_compare_columns, tmp_path):
+    runner = CliRunner()
+    df1_mock = pd.DataFrame({'Age': [20, 30], 'OnlyIn1': [1,2]})
+    df2_mock = pd.DataFrame({'Age': [21, 31]}) # OnlyIn1 missing
+
+    def read_csv_side_effect_compare(path):
+        return df1_mock if path == str(file1_path) else df2_mock
+    mock_read_csv.side_effect = read_csv_side_effect_compare
+
+    # Realistic result from compare_columns if 'OnlyIn1' is processed
+    mock_comparison_result = {
+        'OnlyIn1': {
+            'type': 'only_in_df1', # Type determined by compare_columns
+            'df1_metrics': {'mean': 1.5, 'std': 0.7071, 'count':2, 'null_count':0, 'null_percentage':0.0, 'min':1, 'max':2, 'median':1.5}, # Example metrics
+            'df2_metrics': {'error': 'Column not found in df2', 'status':'N/A'}
+        }
+    }
+    mock_compare_columns.return_value = mock_comparison_result
+
+    file1_path = tmp_path / "f1_missing_col.csv"; file1_path.touch()
+    file2_path = tmp_path / "f2_missing_col.csv"; file2_path.touch()
+
+    result = runner.invoke(populate, ['compare-data', '--file1', str(file1_path), '--file2', str(file2_path), '--columns', 'OnlyIn1'])
+
+    assert result.exit_code == 0
+    assert "Column: 'OnlyIn1' (Type: only_in_df1)" in result.output
+    assert "File 2: Column not found in df2" in result.output # Check our formatter handles this
+    assert "mean           : 1.5" in result.output # Check df1 metrics are still printed for the column
 ```

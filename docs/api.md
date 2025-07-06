@@ -265,6 +265,86 @@ to match aggregate constraint totals.
     *   **Raises:** `RuntimeError` if `fit()` has not been called successfully or if weights sum to zero.
 
 ---
+## `src.synthetic_population_generator.comparison`
+
+This module provides functions to compare columns between two DataFrames,
+calculating and returning key statistical metrics for evaluation.
+
+### Function `get_numerical_metrics`
+
+```python
+get_numerical_metrics(series: pd.Series) -> Dict[str, Any]
+```
+
+Calculates summary statistics for a numerical pandas Series.
+
+**Parameters:**
+*   `series` (pd.Series): The input numerical series.
+
+**Returns:**
+*   `Dict[str, Any]`: A dictionary containing the following metrics:
+    *   `count` (int): Number of non-null values.
+    *   `mean` (float): Mean of the series.
+    *   `std` (float): Standard deviation of the series.
+    *   `median` (float): Median of the series.
+    *   `min` (float): Minimum value in the series.
+    *   `max` (float): Maximum value in the series.
+    *   `null_count` (int): Number of null values.
+    *   `null_percentage` (float): Percentage of null values (0-100).
+    Returns `{'error': 'message'}` if the series is not numerical or an issue occurs.
+    For all-null or empty series, relevant stats will be `NaN`.
+
+### Function `get_categorical_metrics`
+
+```python
+get_categorical_metrics(series: pd.Series) -> Dict[str, Any]
+```
+
+Calculates summary statistics for a categorical (or object/string) pandas Series.
+
+**Parameters:**
+*   `series` (pd.Series): The input categorical-like series.
+
+**Returns:**
+*   `Dict[str, Any]`: A dictionary containing the following metrics:
+    *   `unique_count` (int): Number of unique non-null values.
+    *   `mode` (Any): The most frequent value. If multiple modes, returns the first one. "N/A" if all nulls/empty.
+    *   `mode_frequency` (int): Frequency of the mode.
+    *   `mode_percentage` (float): Percentage of the mode frequency relative to non-null count (0-100). `NaN` if no non-nulls.
+    *   `null_count` (int): Number of null values.
+    *   `null_percentage` (float): Percentage of null values (0-100).
+    Returns `{'error': 'message'}` if the series type is not suitable or an issue occurs.
+
+### Function `compare_columns`
+
+```python
+compare_columns(df1: pd.DataFrame, df2: pd.DataFrame, columns: List[str]) -> Dict[str, Dict[str, Any]]
+```
+
+Compares specified columns between two DataFrames and returns a dictionary of metrics.
+
+**Parameters:**
+*   `df1` (pd.DataFrame): The first DataFrame.
+*   `df2` (pd.DataFrame): The second DataFrame.
+*   `columns` (List[str]): A list of column names to compare.
+
+**Returns:**
+*   `Dict[str, Dict[str, Any]]`: A nested dictionary structured as follows:
+    ```
+    {
+        'column_name': {
+            'type': 'numerical' | 'categorical' | 'mixed_types' | 'only_in_df1' | 'only_in_df2' | 'not_found',
+            'df1_metrics': { ...metrics from get_numerical/categorical_metrics or {'error': ...} ... },
+            'df2_metrics': { ...metrics from get_numerical/categorical_metrics or {'error': ...} ... }
+        },
+        ...
+    }
+    ```
+    The `type` key indicates the determined type for comparison or the status of the column's presence.
+    `df1_metrics` and `df2_metrics` contain the statistical summaries for the column from each DataFrame,
+    or an error message if the column is missing, not comparable, or an error occurred during metric calculation.
+
+---
 
 *This API reference will be updated as the project evolves and new features are added.*
 ```

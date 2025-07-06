@@ -297,6 +297,35 @@ The `populate` CLI provides commands for common operations. Ensure you have inst
         *   `-n, --num-rows N`: (Required) Number of synthetic individuals to sample.
         *   `--max-iterations INT`, `--tolerance FLOAT`, `--total-pop-target FLOAT`: IPF control parameters.
 
+6.  **`combine-datasets`**: Combines multiple input CSV files into a single output CSV file.
+    ```bash
+    populate combine-datasets -i <input1.csv> -i <input2.csv> ... -o <combined_output.csv>
+    ```
+    *   **Example:**
+        ```bash
+        populate combine-datasets -i cohort_A_synth.csv -i cohort_B_synth.csv -o final_population.csv
+        ```
+    *   **Key Options:**
+        *   `-i, --input-file FILEPATH`: (Required, Multiple) Path to an input CSV file.
+        *   `-o, --output-file FILEPATH`: (Required) Path to save the combined CSV.
+        *   `--add-source-column [NAME]`: (Optional) Adds a column with the given NAME (or 'source' if NAME omitted) indicating the index of the input file for each row. *Note: The current CLI implementation of this option might be basic; refer to latest help `-h`.*
+
+
+7.  **`compare-data`**: Compares specified columns between two CSV datasets.
+    ```bash
+    populate compare-data --file1 <file1.csv> --file2 <file2.csv> --columns "col1,col2,..."
+    ```
+    *   **Purpose:** Useful for evaluating the similarity between two datasets, such as a real dataset and a synthetic one, or two different synthetic cohorts. It calculates and displays key summary statistics side-by-side for the specified columns.
+    *   **Example:**
+        ```bash
+        populate compare-data --file1 real_data.csv --file2 synthetic_data.csv --columns "Age,Income,Region"
+        ```
+    *   **Key Options:**
+        *   `--file1 FILE_PATH`: (Required) Path to the first CSV dataset (e.g., baseline or real data).
+        *   `--file2 FILE_PATH`: (Required) Path to the second CSV dataset (e.g., synthetic data).
+        *   `--columns "COL_LIST"`: (Required) Comma-separated string of column names to compare.
+    *   **Output:** The command prints a human-readable text report to the console, showing side-by-side metrics for each compared column. Metrics include mean, std, median, min, max, null counts for numerical columns, and unique counts, mode, mode frequency, null counts for categorical columns.
+
 ---
 ### Workflow Example: Generating a Population with IPF using StatsNZ Aggregate Data
 
