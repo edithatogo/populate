@@ -49,6 +49,45 @@ def test_ipfsynthesizer_init_success(sample_seed_data, constraint_age_sex, const
     assert len(synthesizer.weights) == len(sample_seed_data)
     assert np.allclose(synthesizer.weights, 1.0)
     assert synthesizer.total_population_target == constraint_age_sex['target_count'].sum()
+    assert synthesizer.max_iterations == 100 # Default
+    assert synthesizer.tolerance == 1e-4    # Default
+
+def test_ipfsynthesizer_init_with_config_params(sample_seed_data, constraint_age_sex, caplog):
+    config = {
+        "ipf_synthesizer": {
+            "max_iterations": 50,
+            "tolerance": 0.001
+        }
+    }
+    keys = [['age_group', 'sex']]
+    values = ['target_count']
+    with caplog.at_level(logging.INFO):
+        synthesizer = IPFSynthesizer(sample_seed_data, [constraint_age_sex], keys, values, config=config)
+
+    assert synthesizer.max_iterations == 50
+    assert synthesizer.tolerance == 0.001
+    assert "Using max_iterations from config: 50" in caplog.text
+    assert "Using tolerance from config: 0.001" in caplog.text
+
+def test_ipfsynthesizer_init_direct_params_override_config(sample_seed_data, constraint_age_sex, caplog):
+    config = {
+        "ipf_synthesizer": {
+            "max_iterations": 50,
+            "tolerance": 0.001
+        }
+    }
+    keys = [['age_group', 'sex']]
+    values = ['target_count']
+    with caplog.at_level(logging.INFO):
+        synthesizer = IPFSynthesizer(sample_seed_data, [constraint_age_sex], keys, values,
+                                     max_iterations=75, tolerance=1e-5, config=config)
+
+    assert synthesizer.max_iterations == 75
+    assert synthesizer.tolerance == 1e-5
+    assert "Using max_iterations from direct argument: 75" in caplog.text
+    assert "Using tolerance from direct argument: 1e-05" in caplog.text
+    assert "from config" not in caplog.text # Ensure config messages aren't shown when direct used
+
 
 def test_ipfsynthesizer_init_validations():
     seed = pd.DataFrame({'a': [1]})

@@ -28,4 +28,12 @@ logging:
   # Default logging level for the application.
   # Valid levels: DEBUG, INFO, WARNING, ERROR, CRITICAL (case-insensitive)
   level: "INFO"
+
+ipf_synthesizer:
+  # Default parameters for the custom IPFSynthesizer
+  # These can be overridden by CLI options for the `synthesize-ipf` command
+  # or by direct arguments if using IPFSynthesizer as a library.
+  max_iterations: 150
+  tolerance: 0.0001 # e.g., 1e-4
+  # total_population_target: null # Example: 1000000 or null to default to sum of first constraint
 ```

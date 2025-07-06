@@ -10,9 +10,10 @@ class IPFSynthesizer:
                  constraint_dfs: list[pd.DataFrame],
                  constraint_keys: list[list[str]],
                  constraint_value_cols: list[str],
-                 max_iterations: int = 100,
-                 tolerance: float = 1e-4,
-                 total_population_target: float = None): # Optional target for final weight scaling
+                 max_iterations: int = None, # Default will be handled from const or config
+                 tolerance: float = None,    # Default will be handled from const or config
+                 total_population_target: float = None,
+                 config: dict = None):
         """
         Initializes the Iterative Proportional Fitting (IPF) Synthesizer.
 
@@ -57,8 +58,26 @@ class IPFSynthesizer:
         self.constraint_dfs = [df.copy() for df in constraint_dfs]
         self.constraint_keys = constraint_keys
         self.constraint_value_cols = constraint_value_cols
+
+        # Resolve IPF parameters: direct arg > config > class default
+        ipf_config = config.get('ipf_synthesizer', {}) if config else {}
+
+        DEFAULT_MAX_ITERATIONS = 100
+        DEFAULT_TOLERANCE = 1e-4
+
         self.max_iterations = max_iterations
+        if self.max_iterations is None:
+            self.max_iterations = ipf_config.get('max_iterations', DEFAULT_MAX_ITERATIONS)
+            logger.info(f"Using max_iterations from {'config' if 'max_iterations' in ipf_config else 'default'}: {self.max_iterations}")
+        else:
+            logger.info(f"Using max_iterations from direct argument: {self.max_iterations}")
+
         self.tolerance = tolerance
+        if self.tolerance is None:
+            self.tolerance = ipf_config.get('tolerance', DEFAULT_TOLERANCE)
+            logger.info(f"Using tolerance from {'config' if 'tolerance' in ipf_config else 'default'}: {self.tolerance}")
+        else:
+            logger.info(f"Using tolerance from direct argument: {self.tolerance}")
 
         # Initialize weights
         self.weights = pd.Series(np.ones(len(self.seed_df)), index=self.seed_df.index, name='ipf_weight')

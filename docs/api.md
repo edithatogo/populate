@@ -235,6 +235,11 @@ to match aggregate constraint totals.
                                                scaled so that their sum equals this target. If `None`,
                                                the weights will sum to the total of the first
                                                constraint table. Defaults to `None`.
+*   `config` (dict, optional): A configuration dictionary, typically from `config.yaml`.
+                                 If provided, `max_iterations` and `tolerance` can be sourced
+                                 from `config['ipf_synthesizer']` if not given as direct arguments.
+                                 Direct arguments take precedence. Defaults to `None`.
+
 
 **Attributes:**
 

@@ -426,9 +426,10 @@ def synthesize_ipf(ctx, seed_csv, constraint_csv, constraint_keys, constraint_va
             constraint_dfs=constraint_dfs,
             constraint_keys=parsed_constraint_keys,
             constraint_value_cols=list(constraint_values),
-            max_iterations=max_iterations,
-            tolerance=tolerance,
-            total_population_target=total_pop_target
+            max_iterations=max_iterations, # Direct CLI options take precedence
+            tolerance=tolerance,           # Direct CLI options take precedence
+            total_population_target=total_pop_target,
+            config=ctx.obj['CONFIG'] # Pass the global config for default IPF params
         )
 
         click.echo("Running IPF fitting process... (This may take some time)")

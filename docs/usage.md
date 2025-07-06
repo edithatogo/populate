@@ -9,15 +9,22 @@ Before running the tool, you can create a `config.yaml` file in the root of the 
 ```yaml
 # config.yaml
 statsnz_api:
-  api_key: "YOUR_STATS_NZ_API_KEY_HERE" # Or null if not needed for your queries
+  api_key: "YOUR_STATS_NZ_API_KEY_HERE" # Or null if not needed
 
 logging:
   level: "INFO" # DEBUG, INFO, WARNING, ERROR, CRITICAL
+
+# Optional defaults for IPF Synthesizer
+ipf_synthesizer:
+  max_iterations: 150
+  tolerance: 0.0001
+  # total_population_target: null # or a specific number
 ```
 
-*   The `api_key` will be used by `StatsNZAPIClient` if you don't provide one directly when initializing it.
-*   The `logging:level` will set the application-wide logging verbosity.
-*   Make sure `config.yaml` is added to your `.gitignore` if it contains sensitive keys.
+*   `statsnz_api:api_key`: Used by `StatsNZAPIClient` if not overridden by direct parameter or CLI option.
+*   `logging:level`: Sets the application-wide logging verbosity. Can be overridden by the `--log-level` CLI option.
+*   `ipf_synthesizer`: Provides default values for `max_iterations` and `tolerance` for the `IPFSynthesizer` and the `populate synthesize-ipf` command. These can be overridden by direct parameters to the class or options to the CLI command.
+*   Ensure `config.yaml` is in your `.gitignore` if it contains sensitive keys.
 
 ## Installation
 
