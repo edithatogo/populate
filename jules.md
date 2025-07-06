@@ -983,6 +983,42 @@ This file logs actions, decisions, and observations made by the Jules agent whil
     *   Added a new section for the `comparison` module in `docs/api.md`, documenting its functions.
 *   **Action (Step 7):** Reviewed and Refined.
     *   Reviewed all new code (`comparison.py`, CLI changes), tests (`test_comparison.py`, CLI test changes), and documentation (`usage.md`, `api.md`). Confirmed logic, coverage, and clarity.
-*   **Current Task:** Update `jules.md` and `CHANGELOG.md` for the comparison metrics feature.
+*   **Action:** Updated `jules.md` and `CHANGELOG.md` for the comparison metrics feature.
+
+## Session: 2024-07-31 (Conditional Synthesis Research & Design)
+
+*   **Task:** Research and Design Conditional IPF/Synthesis (Roadmap V4 - Task 3.3).
+*   **Plan:**
+    1.  Conceptual Literature/Best Practice Review for conditional synthesis with IPF.
+    2.  Conceptual Deep Dive into SDV's conditional sampling capabilities.
+    3.  Brainstorm potential modifications to `IPFSynthesizer` for conditional logic.
+    4.  Define User Stories/Scenarios for conditional synthesis.
+    5.  Propose Conceptual Solution Design(s).
+    6.  Identify conceptual Proof of Concept (PoC) steps for the primary design.
+    7.  Document all research findings and design proposals in `docs/research/conditional_synthesis.md`.
+*   **Action (Step 1):** Conceptual Literature Review.
+    *   Identified common approaches: Segmented/Stratified IPF, IPF for base + behavioral/regression models (where SDV fits), IPF + microsimulation, conditional ML models.
+    *   Noted that hybrid approaches (IPF for structure, SDV/other models for conditional details) are promising.
+*   **Action (Step 2):** SDV Conditional Sampling Deep Dive (Conceptual).
+    *   Reviewed typical usage of `sdv.sampling.Condition` with `sample_conditions` method.
+    *   Noted good support in model-based synthesizers (GaussianCopula, CTGAN, TVAE).
+    *   Acknowledged limitations (condition complexity, realism in sparse regions, performance).
+    *   Confirmed suitability for a post-IPF attribute synthesis pipeline.
+*   **Action (Step 3):** Brainstormed `IPFSynthesizer` Modifications.
+    *   Concluded that directly embedding complex conditional logic within the core IPF algorithm is overly complex and not recommended.
+    *   Affirmed that conditional effects are better achieved via user-orchestrated segmented IPF (current capability) or a pipelined approach (IPF base + post-IPF conditional attribute generation).
+*   **Action (Step 4):** Defined User Stories.
+    *   US1: Income conditioned by Education/Region (Post-IPF).
+    *   US2: Health Condition by Age/Lifestyle (Post-IPF).
+    *   US3: Household Structure by Region/Income (Complex - potentially Segmented IPF or Advanced Post-IPF).
+*   **Action (Step 5):** Proposed Solution Designs.
+    *   Design 1 (Primary Recommendation): Pipelined IPF + Conditional SDV Attribute Synthesis. Involves IPF for base structure, then a new `populate synthesize-conditional-attributes` command using SDV for conditional attribute generation.
+    *   Design 2: Enhanced Orchestration of Segmented IPF. Formalizes current multi-step cohort workflow.
+*   **Action (Step 6):** Identified PoC Steps for Design 1.
+    *   Focus: Demonstrate adding one new attribute conditionally to an IPF base using SDV via a minimal script.
+    *   Steps: Prepare mock data, develop PoC script (load data, train simple SDV, loop/batch for conditional sampling), refine based on SDV behavior, summarize findings.
+*   **Action (Step 7):** Documented Research and Design.
+    *   Created `docs/research/conditional_synthesis.md` detailing all conceptual findings, user stories, proposed designs, and PoC steps.
+*   **Current Task:** Update `jules.md` and `CHANGELOG.md` for this research and design documentation.
 ---
 ```

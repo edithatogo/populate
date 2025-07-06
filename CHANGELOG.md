@@ -68,6 +68,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
         *   Outputs a human-readable text report of side-by-side summary statistics.
     *   Added comprehensive unit tests for the `comparison.py` module (`tests/test_comparison.py`) and the new CLI command (`tests/test_cli.py`).
     *   Updated `docs/usage.md` with instructions for `populate compare-data` and `docs/api.md` with documentation for the `comparison` module.
+*   **Conditional Synthesis Research and Design Document:** (Roadmap V4 - Task 3.3 Research)
+    *   Created `docs/research/conditional_synthesis.md` detailing conceptual review of conditional synthesis approaches (Segmented IPF, IPF + Behavioral Models/SDV, Microsimulation, Conditional ML), SDV's conditional sampling capabilities, brainstorming on `IPFSynthesizer` modifications (concluding against complex internal changes), user stories, proposed solution designs (Pipelined IPF + Conditional SDV recommended), and PoC steps for the recommended design.
 
 ### Deprecated
 *   N/A
