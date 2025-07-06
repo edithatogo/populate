@@ -54,6 +54,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     *   Added tests for the utility function and CLI command in `tests/test_utils.py` and `tests/test_cli.py`.
     *   Updated documentation (`docs/api.md`, `docs/usage.md`) for this feature.
 
+### Added
+*   **Cohort Workflow Documentation:** (Roadmap V4 - Phase 3.2 Documentation)
+    *   Created `docs/cohort_workflows.md` with a detailed step-by-step example for synthesizing multiple cohorts (e.g., 'Young/Urban' vs. 'Old/Rural') using `filter-data`, `synthesize-ipf`, and `combine-datasets`. Includes mock data definitions and CLI command sequences.
+    *   Updated `docs/usage.md` with a new section "Advanced Workflow: Cohort-Based Synthesis" that introduces the concept and links to the detailed guide in `cohort_workflows.md`.
+
 ### Deprecated
 *   N/A
 

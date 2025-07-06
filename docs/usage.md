@@ -344,6 +344,21 @@ This conceptual workflow shows how you might use the tools together.
 This workflow demonstrates how `fetch-data` can be used to obtain the aggregate totals that `synthesize-ipf` then uses to reweight the seed population.
 
 ---
+
+### Advanced Workflow: Cohort-Based Synthesis
+
+For more complex scenarios, you might need to generate synthetic populations for different segments (cohorts) of the population, each with its own characteristics or constraints. This toolset allows you to perform such cohort-based synthesis by combining several commands:
+
+1.  **Prepare Initial Seed Data:** Start with a broad seed dataset (either existing or generated using `populate generate-seed`).
+2.  **Filter for Cohorts:** Use `populate filter-data` to create separate seed CSV files for each specific cohort based on their defining attributes (e.g., age group, region).
+3.  **Apply Cohort-Specific Constraints:** Use `populate synthesize-ipf` for each cohort, applying constraint tables relevant to that cohort's specific demographic context or the attributes you are trying to model for them.
+4.  **Combine Results:** Use `populate combine-datasets` to merge the synthesized data for each cohort into a single, comprehensive synthetic population file, optionally adding a column to identify the source cohort for each record.
+
+This approach provides flexibility in modeling diverse populations where different segments behave differently or are subject to different external factors.
+
+**For a detailed step-by-step example of a cohort-based workflow, please refer to the [Detailed Cohort Synthesis Workflow Guide](cohort_workflows.md).**
+
+---
 ### Full Python Script Example (`run_full_example.py`)
 
 You can combine the library steps into a script. Create a file named `run_full_example.py` in the project root:

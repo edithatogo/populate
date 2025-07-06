@@ -926,5 +926,28 @@ This file logs actions, decisions, and observations made by the Jules agent whil
         *   `docs/usage.md`: Added usage for `populate combine-datasets` CLI. Updated the IPF workflow example to conceptually include combining results if separate cohort runs were performed.
 
 *   **Current Task (Finalizing for this session):** Update `jules.md` and `CHANGELOG.md` for all steps.
+
+## Session: 2024-07-31 (Cohort Workflow Documentation)
+
+*   **Task:** Refine Cohort Workflow Documentation (Roadmap V4 - Implicit part of Phase 3.2).
+*   **Plan:**
+    1.  Draft detailed cohort workflow example using 'Young/Urban' vs. 'Old/Rural' scenario, including mock data and CLI command sequence.
+    2.  Create `docs/cohort_workflows.md` with this detailed example.
+    3.  Update `docs/usage.md` to introduce cohort synthesis and link to the new detailed guide.
+    4.  Review and refine the new documentation.
+*   **Action (Step 1):** Drafted the detailed cohort workflow example.
+    *   Outlined mock `seed_params_general.yaml`, `constraints_urban_edu_income.csv`, and `constraints_rural_edu_income.csv`.
+    *   Detailed CLI sequences for `populate generate-seed`, `populate filter-data` (with notes on multi-condition filtering), `populate synthesize-ipf` for each cohort, and `populate combine-datasets`.
+*   **Action (Step 2):** Created `docs/cohort_workflows.md`.
+    *   Populated with the drafted scenario, mock data representations, and CLI command examples.
+    *   Added explanations for each step and a concluding summary.
+*   **Action (Step 3):** Updated `docs/usage.md`.
+    *   Added a new section "Advanced Workflow: Cohort-Based Synthesis" before the "Full Python Script Example".
+    *   This section briefly describes the general steps for cohort synthesis and links to `cohort_workflows.md`.
+*   **Action (Step 4):** Reviewed and Refined Documentation.
+    *   Checked `docs/cohort_workflows.md` for clarity, consistency, correctness of commands and formatting.
+    *   Made a minor refinement to the `filter-data` example in `docs/cohort_workflows.md` to more explicitly show a two-step process for age range filtering, better reflecting assumed current tool capabilities. Updated the cleanup note for temporary files.
+    *   Checked the new section and link in `docs/usage.md`.
+*   **Current Task:** Update `jules.md` and `CHANGELOG.md` for these documentation changes.
 ---
 ```
