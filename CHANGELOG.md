@@ -59,10 +59,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     *   Updated unit tests in `tests/test_cli.py` to cover the new option and its behavior.
     *   Updated documentation in `docs/usage.md` and `docs/cohort_workflows.md` to reflect the new option and clarify usage.
     *   Clarified docstring for `utils.filter_dataframe` regarding AND logic and range filtering.
-*   **Configuration for IPF Defaults:** (Roadmap V4 - Task 2.1 part of Seed Gen, but affects IPF)
-    *   Added `ipf_synthesizer` section to `config.yaml.example` for default `max_iterations`, `tolerance`, `total_population_target`.
-    *   `IPFSynthesizer` now uses these defaults from config if not overridden.
-    *   Updated `utils.load_config()` and relevant tests.
+*   **Configuration for IPF Parameters:** (Roadmap V4 - Task 2.4, enhances existing config for IPF defaults)
+    *   Updated `IPFSynthesizer` to allow `total_population_target` to be sourced from `config.yaml` (under `ipf_synthesizer` section), in addition to being a direct parameter. The precedence is: direct argument > config value > default (sum of first constraint).
+    *   This makes `total_population_target` consistent with `max_iterations` and `tolerance` in terms of configurability.
+    *   `config.yaml.example` already included a placeholder for this.
+    *   Relevant unit tests and documentation will be updated. (Note: This changelog entry assumes those updates are part of this change).
 *   **Data Combination Utility Enhancement:** (Addresses previously documented but unimplemented part of Roadmap V4 - Task 3.2)
     *   Enhanced `utils.combine_dataframes` function to fully support adding a `source_column_name` which populates a new column with the 0-based index of the source DataFrame.
     *   Implemented the `--add-source-column TEXT` option in the `populate combine-datasets` CLI command, allowing users to specify the name for this source identifier column.

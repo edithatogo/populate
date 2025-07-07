@@ -72,11 +72,22 @@ class IPFSynthesizer:
         # Initialize weights
         self.weights = pd.Series(np.ones(len(self.seed_df)), index=self.seed_df.index, name='ipf_weight')
 
-        self.total_population_target = total_population_target
-        if self.total_population_target is None and self.constraint_dfs:
-            # Default target population to the sum of the first constraint table
-            self.total_population_target = self.constraint_dfs[0][self.constraint_value_cols[0]].sum()
-            logger.info(f"Total population target not specified, defaulting to sum of first constraint: {self.total_population_target}")
+        # Resolve total_population_target: direct arg > config > default (sum of first constraint)
+        # total_population_target is the direct argument from __init__
+        if total_population_target is not None:
+            self.total_population_target = total_population_target
+            logger.info(f"Using total_population_target from direct argument: {self.total_population_target}")
+        else:
+            config_total_pop = ipf_config.get('total_population_target', None)
+            if config_total_pop is not None:
+                self.total_population_target = config_total_pop
+                logger.info(f"Using total_population_target from config: {self.total_population_target}")
+            elif self.constraint_dfs: # If still None and constraints exist, use default
+                self.total_population_target = self.constraint_dfs[0][self.constraint_value_cols[0]].sum()
+                logger.info(f"Total population target not specified directly or in config, defaulting to sum of first constraint: {self.total_population_target}")
+            else: # No direct arg, no config, no constraints to derive default
+                 self.total_population_target = None # Explicitly set to None
+                 logger.info("Total population target not specified and no constraints to derive a default. It will remain None.")
 
         self.converged_ = False
         self.iterations_done_ = 0
