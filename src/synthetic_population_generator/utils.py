@@ -213,13 +213,21 @@ def filter_dataframe(df, conditions: dict):
 def combine_dataframes(dfs: list[pd.DataFrame], ignore_index: bool = True, sort: bool = False) -> pd.DataFrame:
     """
     Concatenates a list of Pandas DataFrames into a single DataFrame.
+
+    The function uses `pandas.concat`. If DataFrames have different columns, by default,
+    `pandas.concat` will include all columns from all DataFrames, filling missing values
+    with `NaN` (this is equivalent to an outer join on the columns).
     
-    If the input list is empty, returns an empty DataFrame. Raises a TypeError if any element in the list is not a DataFrame.
+    If the input list of DataFrames is empty, this function returns an empty DataFrame.
+    It raises a TypeError if any element in the input list is not a Pandas DataFrame.
     
     Parameters:
         dfs (list[pd.DataFrame]): List of DataFrames to concatenate.
-        ignore_index (bool): If True, resets the index in the resulting DataFrame. Defaults to True.
-        sort (bool): If True, sorts columns if they are not aligned. Defaults to False.
+        ignore_index (bool): If True, the index of the resulting DataFrame will be reset to
+                             0, 1, ..., n-1. Defaults to True.
+        sort (bool): If True, sorts the columns of the resulting DataFrame if they are not already
+                     aligned (i.e., if a union of columns is performed). Defaults to False,
+                     which preserves the order of columns as they appear.
     
     Returns:
         pd.DataFrame: The concatenated DataFrame.
