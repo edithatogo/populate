@@ -350,15 +350,35 @@ The `populate` CLI provides commands for common operations. Ensure you have inst
 6.  **`filter-data`**: Filters rows from an input CSV based on JSON conditions. Useful for preparing cohort-specific seed data or constraints.
     ```bash
     populate filter-data <INPUT_CSV> -o <OUTPUT_CSV> -c <CONDITIONS_JSON_STRING>
+    # OR using a conditions file:
+    populate filter-data <INPUT_CSV> -o <OUTPUT_CSV> -cf <conditions_file.json>
     ```
-    *   **Example:**
+    *   **Purpose:** Filters rows from an input CSV file based on conditions defined either as a JSON string directly on the command line (`-c`) or loaded from a JSON file (`-cf`). This is highly useful for preparing cohort-specific seed datasets or for tailoring aggregate constraint tables for IPF by selecting relevant subsets.
+    *   **Conditions Format:** The JSON (whether provided as a string or in a file) must be an object where keys are column names and values define the filter criteria. Supported formats include:
+        *   Exact match: `{"column_name": "exact_value"}`
+        *   List of exact matches (OR logic for that column): `{"column_name": ["value1", "value2"]}`
+        *   Comparison: `{"column_name": [operator_string, value]}` (e.g., `{"age": [">=", 18]}`). Supported operators: `">", "<", ">=", "<=", "==", "!="`.
+    *   **Example (using JSON string):**
         ```bash
         populate filter-data full_seed_data.csv -o cohort_A_seed.csv -c '{"age_group": ["<", "50"], "region_code": "REG12"}'
         ```
+    *   **Example (using JSON file `filters.json`):**
+        Content of `filters.json`:
+        ```json
+        {
+          "age_group": ["<", "50"],
+          "region_code": "REG12"
+        }
+        ```
+        Command:
+        ```bash
+        populate filter-data full_seed_data.csv -o cohort_A_seed.csv -cf filters.json
+        ```
     *   **Key Options:** (See `populate filter-data -h` for full list)
-        *   `<INPUT_CSV>`
-        *   `-o, --output-file OUTPUT_CSV`
-        *   `-c, --conditions CONDITIONS_JSON_STRING` (Refer to API docs for `utils.filter_dataframe` for condition format)
+        *   `<INPUT_CSV>`: (Required) Path to the input CSV file.
+        *   `-o, --output-file OUTPUT_CSV`: (Required) Path to save the filtered CSV.
+        *   `-c, --conditions JSON_STRING`: JSON string defining filter conditions.
+        *   `-cf, --conditions-file FILEPATH`: Path to a JSON file defining filter conditions. (Use either `-c` or `-cf`).
 
 7.  **`synthesize-ipf`**: Generates a synthetic population using Iterative Proportional Fitting.
     ```bash

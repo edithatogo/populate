@@ -54,6 +54,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     *   Added `populate generate-seed` CLI command to `src/synthetic_population_generator/cli.py`.
     *   Added comprehensive tests for `SeedGenerator` and the `generate-seed` CLI command in `tests/test_seed_generator.py` and `tests/test_cli.py`.
     *   Updated documentation (`docs/api.md`, `docs/usage.md`) for this feature.
+*   **CLI `filter-data` Enhancement:**
+    *   Added `--conditions-file` option to `populate filter-data` command in `cli.py`, allowing filter conditions to be loaded from a JSON file. This is mutually exclusive with the existing `--conditions` string option.
+    *   Updated unit tests in `tests/test_cli.py` to cover the new option and its behavior.
+    *   Updated documentation in `docs/usage.md` and `docs/cohort_workflows.md` to reflect the new option and clarify usage.
+    *   Clarified docstring for `utils.filter_dataframe` regarding AND logic and range filtering.
 *   **Configuration for IPF Defaults:** (Roadmap V4 - Task 2.1 part of Seed Gen, but affects IPF)
     *   Added `ipf_synthesizer` section to `config.yaml.example` for default `max_iterations`, `tolerance`, `total_population_target`.
     *   `IPFSynthesizer` now uses these defaults from config if not overridden.

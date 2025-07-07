@@ -123,18 +123,39 @@ logger = logging.getLogger(__name__)
 def filter_dataframe(df, conditions: dict):
     """
     Filter a Pandas DataFrame according to specified column conditions.
-    
-    Supports exact value matching, inclusion in a list of values (OR logic), and comparison operators (>, <, >=, <=, ==, !=) for each column. Returns a new DataFrame containing only rows that satisfy all provided conditions.
+
+    Each key in the `conditions` dictionary represents a column name, and its associated
+    value defines the filter for that column. All conditions for different columns
+    are applied using AND logic (i.e., a row must satisfy all specified column conditions
+    to be included in the result).
+
+    Supports:
+    - Exact value matching: `{"column_name": "exact_value"}`
+    - Inclusion in a list (OR logic for values within that column): `{"column_name": ["value1", "value2"]}`
+    - Comparison operators: `{"column_name": [operator_string, value]}`
+      Supported `operator_string`s: `">", "<", ">=", "<=", "==", "!="`.
+
+    Example for range filtering on a column (e.g., 18 <= age <= 65):
+    While this function doesn't directly parse a single "range" operator, you can achieve
+    this by providing two separate conditions for the same column if your input `conditions`
+    dictionary is built that way, or by applying the function sequentially if using it
+    programmatically. The `populate filter-data` CLI command currently processes conditions
+    as provided; for ranges, this often means two separate filter steps if not combined
+    into a more complex (tool-specific) condition string format.
+    If the `conditions` dict is `{"age_min": [">=", 18], "age_max": ["<=", 65]}` and you map these
+    to the 'age' column appropriately before calling this function, or if the `conditions`
+    dict was `{"age": [">=", 18], "another_condition_for_age": ["<=", 65]}` (which is unusual),
+    this function would attempt to apply them. Simpler for programmatic use is two calls or
+    pre-filtering one part of the range.
+
+    The function returns a new DataFrame containing only rows that satisfy all provided conditions.
     
     Parameters:
         df (pd.DataFrame): The DataFrame to filter.
-        conditions (dict): Dictionary mapping column names to filter criteria. Each value can be:
-            - An exact value for equality matching.
-            - A list of values for inclusion matching.
-            - A two-element list [operator, value] for comparison.
+        conditions (dict): Dictionary mapping column names to filter criteria as described above.
     
     Returns:
-        pd.DataFrame: The filtered DataFrame containing rows that meet all conditions.
+        pd.DataFrame: The filtered DataFrame.
     
     Raises:
         ValueError: If a specified column does not exist or an invalid operator is used.

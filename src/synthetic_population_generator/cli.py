@@ -166,55 +166,91 @@ def fetch_data(ctx, collection_name, output_file, odata_filter, odata_select, od
               metavar='OUTPUT_CSV', show_default=True)
 @click.option('--conditions', '-c',
               type=str,
-              required=True,
-              help="JSON string defining filter conditions. "
-                   "Example: '{\"age\":[\">\",18], \"city\":\"Auckland\"}'")
+              default=None, # No longer required, one of conditions or conditions_file must be used
+              help="JSON string defining filter conditions. Example: '{\"age\":[\">\",18], \"city\":\"Auckland\"}'."
+                   " Use either this or --conditions-file.")
+@click.option('--conditions-file', '-cf',
+              type=click.Path(exists=True, dir_okay=False, readable=True),
+              default=None,
+              help="Path to a JSON file defining filter conditions. Use either this or --conditions.")
 @click.pass_context
-def filter_data(ctx, input_csv_path, output_file, conditions):
+def filter_data(ctx, input_csv_path, output_file, conditions, conditions_file):
     """
     Filter rows from a CSV file based on JSON-defined conditions and save the result to a new CSV file.
     
+    Conditions can be provided either as a direct JSON string via --conditions or from a JSON file via --conditions-file.
+    One of these two options must be provided.
+
     Parameters:
         input_csv_path (str): Path to the input CSV file to be filtered.
         output_file (str): Path where the filtered CSV will be saved.
-        conditions (str): JSON string specifying filter conditions as a dictionary.
+        conditions (str, optional): JSON string specifying filter conditions as a dictionary.
+        conditions_file (str, optional): Path to a JSON file specifying filter conditions.
     
-    The conditions parameter must be a valid JSON object where each key is a column name and each value is a filter operation and value (e.g., '{"age": [">", 25]}'). If the input file is empty or malformed, an empty output file is created or an error is reported.
+    The conditions (from string or file) must be a valid JSON object where each key is a column name
+    and each value is a filter operation and value (e.g., '{"age": [">", 25]}').
+    If the input file is empty or malformed, an empty output file is created or an error is reported.
     """
-    logger.info(f"Executing 'filter-data'. Input: {input_csv_path}, Output: {output_file}, Conditions: {conditions}")
+    if not conditions and not conditions_file:
+        msg = "Error: Either --conditions or --conditions-file must be provided."
+        logger.error(msg)
+        click.secho(msg, fg="red", err=True)
+        ctx.exit(1)
+    if conditions and conditions_file:
+        msg = "Error: Use either --conditions or --conditions-file, not both."
+        logger.error(msg)
+        click.secho(msg, fg="red", err=True)
+        ctx.exit(1)
+
+    logger.info(f"Executing 'filter-data'. Input: {input_csv_path}, Output: {output_file}")
+    if conditions:
+        logger.info(f"Using conditions from string: {conditions}")
+    if conditions_file:
+        logger.info(f"Using conditions from file: {conditions_file}")
+
+    conditions_dict = None
+    try:
+        if conditions_file:
+            with open(conditions_file, 'r') as f:
+                conditions_dict = json.load(f)
+        elif conditions: # conditions string must be present if conditions_file is not
+            conditions_dict = json.loads(conditions)
+
+        if not isinstance(conditions_dict, dict):
+            # This should ideally be caught by json.load or json.loads if JSON is not an object
+            # but as an extra check if it somehow decodes to non-dict.
+            raise ValueError("Conditions JSON (from string or file) must decode to a dictionary object.")
+
+    except json.JSONDecodeError as e:
+        source = f"file '{conditions_file}'" if conditions_file else "string"
+        logger.error(f"Invalid JSON format for conditions from {source}. Error: {e}", exc_info=True)
+        click.secho(f"Error: Invalid JSON format for conditions from {source}. Details: {e}", fg="red", err=True)
+        ctx.exit(1)
+    except FileNotFoundError: # Should be caught by click.Path for conditions_file
+        logger.error(f"Conditions file not found: {conditions_file}", exc_info=True)
+        click.secho(f"Error: Conditions file '{conditions_file}' not found.", fg="red", err=True)
+        ctx.exit(1)
+    except ValueError as e: # For our custom dict check or other value errors during loading
+        logger.error(f"Error processing conditions: {e}", exc_info=True)
+        click.secho(f"Error: {e}", fg="red", err=True)
+        ctx.exit(1)
+
 
     try:
         click.echo(f"Loading data from '{input_csv_path}'...")
         input_df = pd.read_csv(input_csv_path)
         if input_df.empty:
-            # Check if the file itself was empty or just had no data rows but headers
-            if input_df.columns.empty and open(input_csv_path).read(1): # File has content but no headers
+            if input_df.columns.empty and open(input_csv_path).read(1):
                  click.secho(f"Error: Input data file '{input_csv_path}' seems to be malformed or not a valid CSV.", fg="red", err=True)
-                 ctx.exit(1) # Exit with error code
-
+                 ctx.exit(1)
             click.secho(f"Warning: Input data file '{input_csv_path}' is empty (no data rows). Output will also be empty.", fg="yellow")
-            # Create an empty output file, preserving headers if they existed
             pd.DataFrame(columns=input_df.columns).to_csv(output_file, index=False)
             click.secho(f"Empty filtered data (with headers if present in input) saved to '{output_file}'.", fg="green")
             return
 
         click.echo(f"Loaded {len(input_df)} rows from input data.")
-
-        try:
-            conditions_dict = json.loads(conditions)
-            if not isinstance(conditions_dict, dict):
-                raise ValueError("Conditions JSON string must decode to a dictionary.")
-        except json.JSONDecodeError as e:
-            logger.error(f"Invalid JSON string for conditions: {conditions}. Error: {e}", exc_info=True)
-            click.secho(f"Error: Invalid JSON format for --conditions value. Details: {e}", fg="red", err=True)
-            ctx.exit(1)
-        except ValueError as e: # For our custom check
-            logger.error(f"Conditions must be a dictionary. Provided: {conditions_dict}", exc_info=True)
-            click.secho(f"Error: --conditions must be a JSON object (dictionary). Details: {e}", fg="red", err=True)
-            ctx.exit(1)
-
         click.echo(f"Applying filter conditions: {conditions_dict}")
-        from .utils import filter_dataframe # filter_dataframe is already in .utils
+        from .utils import filter_dataframe
         filtered_df = filter_dataframe(input_df, conditions_dict)
 
         click.echo(f"Filtering complete. {len(filtered_df)} rows remaining out of {len(input_df)}.")

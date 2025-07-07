@@ -598,6 +598,78 @@ def test_filter_data_success(mock_to_csv, mock_read_csv, mock_filter_dataframe, 
     assert f"Filtered data saved to '{output_file}'." in result.output
     assert f"Filtering complete. {len(mock_filtered_df)} rows remaining out of {len(mock_input_df)}." in result.output
 
+@patch('src.synthetic_population_generator.utils.filter_dataframe')
+@patch('pandas.read_csv')
+@patch('pandas.DataFrame.to_csv')
+@patch('builtins.open', new_callable=mock_open) # Mock open for reading conditions file
+def test_filter_data_success_with_conditions_file(mock_open_file, mock_to_csv, mock_read_csv, mock_filter_dataframe, tmp_path):
+    runner = CliRunner()
+    mock_input_df = pd.DataFrame({'col1': [1, 2, 3]})
+    mock_read_csv.return_value = mock_input_df
+    mock_filtered_df = pd.DataFrame({'col1': [1]})
+    mock_filter_dataframe.return_value = mock_filtered_df
+
+    input_file = tmp_path / "input_for_filter_file.csv"
+    input_file.touch()
+    output_file = tmp_path / "filtered_output_file.csv"
+
+    conditions_content = '{"col1": ["<", 2]}'
+    conditions_file = tmp_path / "conditions.json"
+    conditions_file.write_text(conditions_content)
+
+    # Configure mock_open for the specific file path
+    mock_open_file.return_value.read.return_value = conditions_content
+
+    result = runner.invoke(populate, [
+        'filter-data', str(input_file),
+        '--output-file', str(output_file),
+        '--conditions-file', str(conditions_file)
+    ])
+
+    assert result.exit_code == 0, f"CLI Error: {result.output}"
+    mock_open_file.assert_called_once_with(str(conditions_file), 'r')
+    mock_filter_dataframe.assert_called_once()
+    # Check that the parsed dict from file content was passed
+    assert mock_filter_dataframe.call_args[0][1] == json.loads(conditions_content)
+    mock_to_csv.assert_called_once_with(str(output_file), index=False)
+
+def test_filter_data_conditions_and_file_provided(tmp_path):
+    runner = CliRunner()
+    input_file = tmp_path / "input.csv"; input_file.touch()
+    output_file = tmp_path / "output.csv"
+    conditions_file = tmp_path / "conditions.json"; conditions_file.touch()
+
+    result = runner.invoke(populate, [
+        'filter-data', str(input_file),
+        '--output-file', str(output_file),
+        '--conditions', '{}',
+        '--conditions-file', str(conditions_file)
+    ])
+    assert result.exit_code == 1
+    assert "Error: Use either --conditions or --conditions-file, not both." in result.output
+
+def test_filter_data_neither_conditions_nor_file_provided(tmp_path):
+    runner = CliRunner()
+    input_file = tmp_path / "input.csv"; input_file.touch()
+    output_file = tmp_path / "output.csv"
+    result = runner.invoke(populate, ['filter-data', str(input_file), '--output-file', str(output_file)])
+    assert result.exit_code == 1
+    assert "Error: Either --conditions or --conditions-file must be provided." in result.output
+
+def test_filter_data_conditions_file_not_found(tmp_path):
+    runner = CliRunner()
+    input_file = tmp_path / "input.csv"; input_file.touch()
+    output_file = tmp_path / "output.csv"
+    result = runner.invoke(populate, [
+        'filter-data', str(input_file),
+        '--output-file', str(output_file),
+        '--conditions-file', 'nonexistent.json'
+    ])
+    assert result.exit_code != 0 # Click handles this error for Path(exists=True)
+    assert "Error: Invalid value for '--conditions-file'" in result.output
+    assert "nonexistent.json' does not exist" in result.output
+
+
 def test_filter_data_invalid_json_conditions(tmp_path):
     """
     Test that the 'filter-data' CLI command returns an error when given invalid JSON for the --conditions option.
