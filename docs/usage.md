@@ -460,6 +460,17 @@ This conceptual workflow shows how you might use the tools together.
        --api-key "YOUR_KEY_IF_NEEDED"
      ```
      *Ensure `hh_size_constraints.csv` has columns like `HouseholdSize`, `NumberOfHouseholds`.*
+   *   **Alternative: Fetching Aggregate Data from ABS:**
+     Similarly, you could use the `populate fetch-abs-data` command to retrieve data from the Australian Bureau of Statistics.
+     ```bash
+     # (Hypothetical - replace with actual ABS dataflow_id and params)
+     populate fetch-abs-data --dataflow-id YOUR_ABS_DATAFLOW_ID \
+       -o abs_constraint_table.csv \
+       --series-key "YOUR.SERIES.KEY" \
+       --start-period 2022 --end-period 2022 \
+       --output-format csv
+     ```
+     *   **Important:** After fetching data from ABS (or any source), you must ensure the resulting CSV (`abs_constraint_table.csv` in this example) is formatted correctly to serve as an IPF constraint table. This means it needs appropriate dimension columns (that will match your seed data) and a single value column representing the target counts/totals. You might need to perform data cleaning, column renaming, or aggregation using other tools or scripts to prepare the fetched data. Refer to the "Constraint Table CSV Format" documented under the `populate synthesize-ipf` command for details.
 
 **3. Prepare Seed Data (if necessary):**
    *   If your `seed.csv` is for a larger area or needs adjustment, you might use `populate filter-data` to create a region-specific seed, or ensure its columns match the dimensions in your constraint tables (e.g., `age_group` in seed matches `AgeGroup` in constraint).

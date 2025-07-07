@@ -47,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     *   Documented `IPFSynthesizer` in `docs/api.md`.
     *   Added usage instructions for `populate synthesize-ipf` in `docs/usage.md`.
     *   Added a workflow example in `docs/usage.md` on using `populate fetch-data` to acquire aggregate tables from StatsNZ for IPF constraints.
+    *   Enhanced IPF workflow documentation in `docs/usage.md` to include guidance on using data fetched via `populate fetch-abs-data` as potential constraints, emphasizing the need for correct formatting.
 *   **Parameter-Driven Seed Generation:** (Roadmap V4 - Task 2.1 Seed Generation)
     *   Designed YAML configuration format (`seed_params.yaml`) for defining parameters (column names, types, distributions, constraints) to generate seed microdata.
     *   Implemented `SeedGenerator` class in `src/synthetic_population_generator/seed_generator.py` to parse parameters and generate data. Supports various column types (ID, numerical, categorical, datetime) and distributions (gaussian, uniform, lognormal, beta, gamma, custom_list, categorical probabilities/uniform, uniform datetime).
