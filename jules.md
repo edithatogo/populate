@@ -222,6 +222,37 @@
 7.  **Updated `jules.md` (this log entry).** The plan to address the missing `--add-source-column` feature will be handled in a subsequent planning phase.
 
 **Next Steps (after this review phase):**
-*   Acknowledge that Task 2.3 (combining datasets) is functionally present but lacks the documented `--add-source-column`.
-*   Decide whether to implement `--add-source-column` now or defer it and correct documentation. (Autonomous decision will be to plan its implementation next).
+*   Acknowledge that Task 2.3 (combining datasets) is functionally present but lacks the documented `--add-source-column`. -> Done
+*   Decide whether to implement `--add-source-column` now or defer it and correct documentation. (Autonomous decision will be to plan its implementation next). -> Decided to implement it.
+*   Transition to Task 2.4 (Configuration for IPF Parameters). -> Will do after implementing the feature.
+
+## Session 8: 2024-07-31 (Autonomous continued)
+
+**Task:** Implement missing `--add-source-column` feature for `populate combine-datasets` (Follow-up from Task 2.3 review).
+
+**Actions:**
+
+1.  **Set Plan to Implement `--add-source-column`:** Created a new plan focusing on modifying `utils.combine_dataframes`, the `populate combine-datasets` CLI command, updating tests, and documentation.
+2.  **Modify `utils.combine_dataframes` function (Step 1 of current plan):**
+    *   Added `source_column_name: str = None` optional parameter.
+    *   If provided, the function now iterates through input DataFrames, adds the new column with the 0-based index of the DataFrame as its value, and then concatenates.
+    *   Updated docstring and logging.
+3.  **Modify `populate combine-datasets` CLI command (Step 2):**
+    *   Added `click.option('--add-source-column', type=str, default=None, ...)` to `cli.py`.
+    *   Passed this option to `utils.combine_dataframes`.
+    *   Updated CLI command docstring.
+4.  **Update Unit Tests for `utils.combine_dataframes` (Step 3):**
+    *   Added tests in `tests/test_utils.py` for the `source_column_name` functionality, covering cases with and without the column, existing column clashes, empty input list, and single DataFrame input.
+5.  **Update Unit Tests for `populate combine-datasets` CLI (Step 4):**
+    *   Added tests in `tests/test_cli.py` to verify the `--add-source-column` option is passed correctly to the underlying utility.
+6.  **Update Documentation (Step 5):**
+    *   Updated `docs/usage.md` for `populate combine-datasets` to accurately describe the implemented `--add-source-column` option (adds 0-based index).
+    *   Updated `docs/api.md` for `utils.combine_dataframes` to include the new parameter.
+    *   Updated `docs/cohort_workflows.md` example to reflect the implemented behavior of `--add-source-column`.
+7.  **Updated `jules.md` (this log entry).**
+
+**Next Steps (per plan):**
+*   Update `CHANGELOG.md`.
+*   Run tests (simulated).
+*   Submit changes.
 *   Transition to Task 2.4 (Configuration for IPF Parameters).

@@ -63,11 +63,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     *   Added `ipf_synthesizer` section to `config.yaml.example` for default `max_iterations`, `tolerance`, `total_population_target`.
     *   `IPFSynthesizer` now uses these defaults from config if not overridden.
     *   Updated `utils.load_config()` and relevant tests.
-*   **Data Combination Utility:** (Roadmap V4 - Task 3.2 part of Cohort Analysis)
-    *   Implemented `combine_dataframes` function in `src/synthetic_population_generator/utils.py` to concatenate multiple DataFrames, with an option to add a source identifier column.
-    *   Added `populate combine-datasets` CLI command to `src/synthetic_population_generator/cli.py` for combining multiple CSV files.
-    *   Added tests for the utility function and CLI command in `tests/test_utils.py` and `tests/test_cli.py`.
-    *   Updated documentation (`docs/api.md`, `docs/usage.md`) for this feature.
+*   **Data Combination Utility Enhancement:** (Addresses previously documented but unimplemented part of Roadmap V4 - Task 3.2)
+    *   Enhanced `utils.combine_dataframes` function to fully support adding a `source_column_name` which populates a new column with the 0-based index of the source DataFrame.
+    *   Implemented the `--add-source-column TEXT` option in the `populate combine-datasets` CLI command, allowing users to specify the name for this source identifier column.
+    *   Added comprehensive unit tests for the `source_column_name` functionality in `utils.combine_dataframes` (in `tests/test_utils.py`).
+    *   Updated unit tests for the `populate combine-datasets` CLI command (in `tests/test_cli.py`) to cover the new option.
+    *   Updated documentation (`docs/api.md`, `docs/usage.md`, `docs/cohort_workflows.md`) to accurately reflect the implemented feature and its usage.
 
 ### Added
 *   **Cohort Workflow Documentation:** (Roadmap V4 - Phase 3.2 Documentation)

@@ -830,12 +830,51 @@ def test_combine_datasets_success(mock_to_csv, mock_read_csv, mock_combine_dataf
     assert mock_read_csv.call_count == 2
     mock_combine_dataframes.assert_called_once()
     # Check that the list of DataFrames was passed to combine_dataframes
-    assert len(mock_combine_dataframes.call_args[0][0]) == 2
-    pd.testing.assert_frame_equal(mock_combine_dataframes.call_args[0][0][0], df_a)
-    pd.testing.assert_frame_equal(mock_combine_dataframes.call_args[0][0][1], df_b)
+    args, kwargs = mock_combine_dataframes.call_args
+    assert len(args[0]) == 2 # dfs_to_combine
+    pd.testing.assert_frame_equal(args[0][0], df_a)
+    pd.testing.assert_frame_equal(args[0][1], df_b)
+    assert kwargs.get('source_column_name') is None # Ensure it's not passed if option not used
 
     mock_to_csv.assert_called_once_with(str(output_file), index=False)
     assert f"Successfully combined datasets into '{output_file}'" in result.output
+
+
+@patch('src.synthetic_population_generator.utils.combine_dataframes')
+@patch('pandas.read_csv')
+@patch('pandas.DataFrame.to_csv')
+def test_combine_datasets_with_source_column(mock_to_csv, mock_read_csv, mock_combine_dataframes, tmp_path):
+    runner = CliRunner()
+    df_a = pd.DataFrame({'col': [1]})
+    df_b = pd.DataFrame({'col': [2]})
+    mock_read_csv.side_effect = [df_a, df_b]
+
+    # Assume combine_dataframes returns a df that would have the source col
+    # The actual addition happens in utils.combine_dataframes, which is tested separately.
+    # Here, we just test that the CLI passes the argument.
+    mock_combined_df_with_source = pd.DataFrame({'col': [1,2], 'source_id': [0,0]}) # conceptual
+    mock_combine_dataframes.return_value = mock_combined_df_with_source
+
+    input_file_a = tmp_path / "input_a_src.csv"; input_file_a.touch()
+    input_file_b = tmp_path / "input_b_src.csv"; input_file_b.touch()
+    output_file = tmp_path / "combined_output_src.csv"
+    source_col_name = "my_source_col"
+
+    result = runner.invoke(populate, [
+        'combine-datasets',
+        '-i', str(input_file_a),
+        '-i', str(input_file_b),
+        '-o', str(output_file),
+        '--add-source-column', source_col_name
+    ])
+
+    assert result.exit_code == 0, f"CLI Error: {result.output}"
+    mock_combine_dataframes.assert_called_once()
+    args, kwargs = mock_combine_dataframes.call_args
+    assert len(args[0]) == 2 # dfs_to_combine
+    assert kwargs.get('source_column_name') == source_col_name
+    mock_to_csv.assert_called_once_with(str(output_file), index=False)
+
 
 def test_combine_datasets_no_input_files():
     """

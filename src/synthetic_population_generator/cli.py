@@ -664,45 +664,65 @@ def generate_seed(ctx, parameters, output_seed, num_rows):
               required=True,
               help="Path to save the combined data CSV file.",
               metavar='OUTPUT_CSV')
+@click.option('--add-source-column', type=str, default=None,
+              help="Optional. If provided, add a new column with this name, indicating the 0-based "
+                   "index of the input file for each row (e.g., 'source_id').")
 # Add other pd.concat options if needed, e.g., --join (outer, inner), --sort
 @click.pass_context
-def combine_datasets(ctx, input_file, output_file):
+def combine_datasets(ctx, input_file, output_file, add_source_column):
     """
     Combines multiple CSV datasets into a single CSV file by vertically concatenating them.
     
-    Each input file is loaded as a DataFrame and combined, preserving all columns and filling missing values with NaN where columns do not align. Files with no columns are skipped. The resulting combined dataset is saved to the specified output file.
+    Each input file is loaded as a DataFrame and combined. If --add-source-column is used,
+    a new column is added indicating the origin of each row based on the input file's order (0-indexed).
+    Missing values are filled with NaN where columns do not align. Files with no columns are skipped.
+    The resulting combined dataset is saved to the specified output file.
     """
-    logger.info(f"Executing 'combine-datasets'. Inputs: {input_file}, Output: {output_file}")
+    logger.info(f"Executing 'combine-datasets'. Inputs: {len(input_file)} files, Output: {output_file}, Source Column: {add_source_column if add_source_column else 'No'}")
 
-    if len(input_file) < 1: # Should be caught by required=True if it was for a single instance, but good for multiple
+    if len(input_file) < 1:
         click.secho("Error: At least one input file must be provided for combining.", fg="red", err=True)
         ctx.exit(1)
 
     try:
         dfs_to_combine = []
         click.echo(f"Loading {len(input_file)} dataset(s) for combination...")
-        for i,_file_path in enumerate(input_file):
+        for i, _file_path in enumerate(input_file):
             click.echo(f"  Loading file {i+1}: '{_file_path}'")
-            df = pd.read_csv(_file_path)
-            if df.empty and not (df.columns.empty and open(_file_path).read(1)): # Check if it's just empty rows vs truly empty/malformed
-                 logger.warning(f"Input file '{_file_path}' contains no data rows (it might only have headers or be malformed). It will be included as such if it has columns, or skipped if it has no columns.")
-                 if df.columns.empty : # if no columns, it's likely not a valid CSV for concat
-                     click.secho(f"Warning: Input file '{_file_path}' is empty or has no columns, skipping.", fg="yellow")
-                     continue # Skip this df
-            dfs_to_combine.append(df)
+            try:
+                df = pd.read_csv(_file_path)
+                if df.empty and df.columns.empty: # Truly empty or unparseable to get columns
+                    if open(_file_path).read(1): # File has content but pandas couldn't parse columns
+                        logger.warning(f"Input file '{_file_path}' might be malformed or not a CSV. Skipping.")
+                        click.secho(f"Warning: Skipping file '{_file_path}' as it might be malformed or not a CSV.", fg="yellow")
+                        continue
+                    else: # File is 0 bytes or just whitespace pandas ignores
+                        logger.warning(f"Input file '{_file_path}' is empty. Skipping.")
+                        click.secho(f"Warning: Skipping empty file '{_file_path}'.", fg="yellow")
+                        continue
+                elif df.empty and not df.columns.empty: # Has headers but no data rows
+                    logger.warning(f"Input file '{_file_path}' has headers but no data rows. It will be included in the combination (potentially affecting dtypes if it's the first).")
+                dfs_to_combine.append(df)
+            except pd.errors.EmptyDataError:
+                logger.warning(f"Input file '{_file_path}' is empty or contains no valid CSV data. Skipping.")
+                click.secho(f"Warning: Skipping empty or invalid CSV file '{_file_path}'.", fg="yellow")
+                continue
+            except Exception as e_read:
+                logger.error(f"Error reading input file '{_file_path}': {e_read}", exc_info=True)
+                click.secho(f"Error: Could not read file '{_file_path}'. Skipping. Details: {e_read}", fg="red", err=True)
+                continue
+
 
         if not dfs_to_combine:
-            click.secho("Error: No valid DataFrames to combine after loading input files.", fg="red", err=True)
+            click.secho("Error: No valid DataFrames to combine after attempting to load input files.", fg="red", err=True)
             ctx.exit(1)
 
         from .utils import combine_dataframes # Ensure it's imported
 
         click.echo(f"Combining {len(dfs_to_combine)} loaded dataset(s)...")
-        combined_df = combine_dataframes(dfs_to_combine) # Uses default ignore_index=True, sort=False
+        combined_df = combine_dataframes(dfs_to_combine, source_column_name=add_source_column)
 
         if combined_df.empty and any(not df.empty for df in dfs_to_combine):
-            # This case should ideally not happen if combine_dataframes works as expected
-            # unless all inputs were empty DFs with columns.
             click.secho("Warning: Combined DataFrame is empty, though some input files may have had data.", fg="yellow")
 
         combined_df.to_csv(output_file, index=False)

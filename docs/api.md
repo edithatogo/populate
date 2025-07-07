@@ -219,23 +219,70 @@ The default configuration structure is:
 filter_dataframe(df: pd.DataFrame, conditions: dict) -> pd.DataFrame
 ```
 
-Filters a Pandas DataFrame based on a dictionary of conditions.
+Filters a Pandas DataFrame according to specified column conditions.
 
-**Args:**
+Each key in the `conditions` dictionary represents a column name, and its associated
+value defines the filter for that column. All conditions for different columns
+are applied using AND logic (i.e., a row must satisfy all specified column conditions
+to be included in the result).
+
+Supports:
+- Exact value matching: `{"column_name": "exact_value"}`
+- Inclusion in a list (OR logic for values within that column): `{"column_name": ["value1", "value2"]}`
+- Comparison operators: `{"column_name": [operator_string, value]}`
+    Supported `operator_string`s: `">", "<", ">=", "<=", "==", "!="`.
+
+Example for range filtering on a column (e.g., 18 <= age <= 65):
+While this function doesn't directly parse a single "range" operator, you can achieve
+this by providing two separate conditions for the same column if your input `conditions`
+dictionary is built that way (e.g. `{"age_min_cond": [">=", 18], "age_max_cond": ["<=", 65]}` where both keys map to the 'age' column if processed before this function, or this function is called sequentially), or by applying the function sequentially if using it programmatically. The `populate filter-data` CLI command currently processes conditions as provided in the JSON; for ranges on the same column, this often means two separate filter steps or a JSON where keys imply sequential application if `filter_dataframe` were to be called multiple times by the CLI for such a structure.
+
+The function returns a new DataFrame containing only rows that satisfy all provided conditions.
+
+**Parameters:**
 *   `df` (pd.DataFrame): The DataFrame to filter.
-*   `conditions` (dict): A dictionary where keys are column names and values define the filter.
-    Supported condition formats for values:
-    *   Exact match: `"exact_value"`  (e.g., `{"country": "NZ"}`)
-    *   List of exact matches (OR logic): `["value1", "value2"]` (e.g., `{"region": ["Auckland", "Wellington"]}`)
-    *   Comparison: `[operator_string, value]` (e.g., `{"age": [">", 18], "income": ["<=", 50000]}`)
-        Supported operators: `">", "<", ">=", "<=", "==", "!="`.
+*   `conditions` (dict): Dictionary mapping column names to filter criteria as described above.
 
 **Returns:**
 *   `pd.DataFrame`: The filtered DataFrame.
 
 **Raises:**
-*   `ValueError`: If a column in conditions is not in the DataFrame or an invalid operator is used (though operator validation is currently basic).
-*   `TypeError`: If `df` is not a DataFrame or `conditions` is not a dictionary. Pandas may also raise `TypeError` for incompatible data type comparisons.
+*   `ValueError`: If a specified column does not exist or an invalid operator is used.
+*   `TypeError`: If input types are incorrect or a comparison is attempted on an unsupported data type.
+
+
+### Function `combine_dataframes`
+```python
+combine_dataframes(dfs: list[pd.DataFrame],
+                   ignore_index: bool = True,
+                   sort: bool = False,
+                   source_column_name: str = None) -> pd.DataFrame
+```
+Concatenates a list of Pandas DataFrames into a single DataFrame.
+Optionally adds a source identifier column.
+
+The function uses `pandas.concat`. If DataFrames have different columns, by default,
+`pandas.concat` will include all columns from all DataFrames, filling missing values
+with `NaN` (this is equivalent to an outer join on the columns).
+
+If the input list of DataFrames is empty, this function returns an empty DataFrame.
+It raises a TypeError if any element in the input list is not a Pandas DataFrame.
+
+**Parameters:**
+*   `dfs` (list[pd.DataFrame]): List of DataFrames to concatenate.
+*   `ignore_index` (bool): If True, the index of the resulting DataFrame will be reset to
+                            0, 1, ..., n-1. Defaults to True.
+*   `sort` (bool): If True, sorts the columns of the resulting DataFrame if they are not already
+                    aligned (i.e., if a union of columns is performed). Defaults to False,
+                    which preserves the order of columns as they appear.
+*   `source_column_name` (str, optional): If provided, a new column with this name will be
+                                           added to the output DataFrame. For each original DataFrame
+                                           in the input list `dfs`, this column will be populated
+                                           with the 0-based index of that DataFrame in the list.
+                                           Defaults to None (no source column added).
+
+**Returns:**
+*   `pd.DataFrame`: The concatenated DataFrame, optionally with a source identifier column.
 
 ---
 ## `src.synthetic_population_generator.ipf_synthesizer`

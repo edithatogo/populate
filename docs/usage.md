@@ -431,7 +431,7 @@ The `populate` CLI provides commands for common operations. Ensure you have inst
     *   **Key Options:**
         *   `-i, --input-file FILEPATH`: (Required, Multiple) Path to an input CSV file.
         *   `-o, --output-file FILEPATH`: (Required) Path to save the combined CSV.
-        *   `--add-source-column [NAME]`: (Optional) Adds a column with the given NAME (or 'source' if NAME omitted) indicating the index of the input file for each row. *Note: The current CLI implementation of this option might be basic; refer to latest help `-h`.*
+        *   `--add-source-column TEXT`: (Optional) If provided, this name is used for a new column that will be added to the combined dataset. This column will contain the 0-based index of the input file from which each row originated, allowing easy identification of records from different source datasets. For example, if two files are combined, rows from the first file will have '0' in this column, and rows from the second file will have '1'.
 
 
 9.  **`compare-data`**: Compares specified columns between two CSV datasets.

@@ -287,9 +287,9 @@ populate combine-datasets \
   --input-file synth_young_urban.csv \
   --input-file synth_old_rural.csv \
   -o final_synthetic_population.csv \
-  --add-source-column "CohortID"
+  --add-source-column "CohortSource"
 ```
-This produces `final_synthetic_population.csv` containing 8,000 individuals (5000 from Young/Urban, 3000 from Old/Rural). The `CohortID` column will indicate which cohort each record originated from (e.g., '0' for the first input file, '1' for the second). You can then rename these values if needed using other data manipulation tools.
+This produces `final_synthetic_population.csv` containing 8,000 individuals (5000 from Young/Urban, 3000 from Old/Rural). The new column named `CohortSource` will contain `0` for rows originating from `synth_young_urban.csv` (the first input file) and `1` for rows from `synth_old_rural.csv` (the second input file). These numerical identifiers can be mapped to more descriptive labels (e.g., "YoungUrban", "OldRural") using other data manipulation tools if desired.
 
 ---
 
