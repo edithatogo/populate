@@ -13,7 +13,12 @@ from sdv.metadata import SingleTableMetadata
 
 @pytest.fixture
 def sample_data():
-    """Provides sample data for testing."""
+    """
+    Return a pandas DataFrame containing sample demographic and income data for use in tests.
+    
+    Returns:
+        DataFrame: A DataFrame with columns 'id', 'age', 'income', and 'city' for 10 individuals.
+    """
     return pd.DataFrame({
         'id': range(10),
         'age': [25, 30, 22, 45, 33, 50, 28, 35, 40, 29],
@@ -23,7 +28,11 @@ def sample_data():
 
 @pytest.fixture
 def sample_metadata_dict():
-    """Provides sample metadata dictionary."""
+    """
+    Return a sample SDV metadata dictionary describing columns for synthetic population data.
+    
+    The metadata includes columns for 'id' (primary key and PII), 'age', 'income', and 'city', with appropriate SDV data types.
+    """
     md = SingleTableMetadata()
     md.add_column(column_name='id', sdtype='id', PII=True) # Example of PII, though 'id' sdtype implies it
     md.add_column(column_name='age', sdtype='numerical')
@@ -34,12 +43,18 @@ def sample_metadata_dict():
 
 
 def test_synthesizer_init_empty_metadata():
+    """
+    Test that initializing PopulationSynthesizer without metadata sets default model, empty metadata, and no model instance.
+    """
     synthesizer = PopulationSynthesizer()
     assert synthesizer.model is None
     assert synthesizer.metadata.to_dict() == SingleTableMetadata().to_dict()
     assert synthesizer.model_name == 'FAST_ML' # Default model
 
 def test_synthesizer_init_with_metadata(sample_metadata_dict):
+    """
+    Test that initializing PopulationSynthesizer with a metadata dictionary loads the metadata correctly and leaves the model unset.
+    """
     synthesizer = PopulationSynthesizer(metadata_dict=sample_metadata_dict)
     assert synthesizer.model is None
     loaded_meta = SingleTableMetadata()
@@ -47,14 +62,23 @@ def test_synthesizer_init_with_metadata(sample_metadata_dict):
     assert synthesizer.metadata.to_dict() == loaded_meta.to_dict()
 
 def test_synthesizer_init_with_model_name():
+    """
+    Test that initializing PopulationSynthesizer with a specific model name sets the model_name attribute correctly.
+    """
     synthesizer = PopulationSynthesizer(model_name='GaussianCopula')
     assert synthesizer.model_name == 'GaussianCopula'
 
 def test_synthesizer_init_with_invalid_model_name():
+    """
+    Test that initializing PopulationSynthesizer with an unsupported model name raises a ValueError.
+    """
     with pytest.raises(ValueError, match="Unsupported model_name: 'InvalidModel'. Supported models are: .*"):
         PopulationSynthesizer(model_name='InvalidModel')
 
 def test_synthesizer_init_with_model_kwargs():
+    """
+    Test that model keyword arguments are correctly stored during PopulationSynthesizer initialization.
+    """
     kwargs = {'epochs': 100}
     synthesizer = PopulationSynthesizer(model_name='CTGAN', model_kwargs=kwargs)
     assert synthesizer.model_kwargs == kwargs
@@ -62,7 +86,11 @@ def test_synthesizer_init_with_model_kwargs():
 
 @pytest.mark.parametrize("model_name_to_test", ['FAST_ML', 'GaussianCopula', 'CTGAN', 'TVAE'])
 def test_fit_model_with_different_synthesizers(sample_data, model_name_to_test, caplog):
-    """Test fitting with various supported synthesizers and auto-detected metadata."""
+    """
+    Test that the PopulationSynthesizer can fit using different supported SDV synthesizer models with auto-detected metadata.
+    
+    Verifies that the correct model is instantiated and fitted, appropriate log messages are emitted, and metadata is detected from the input data.
+    """
     model_kwargs = {}
     if model_name_to_test in ['CTGAN', 'TVAE']:
         model_kwargs = {'epochs': 1}
@@ -92,7 +120,11 @@ def test_fit_model_with_different_synthesizers(sample_data, model_name_to_test, 
 
 
 def test_fit_model_default_uses_autodetect(sample_data, caplog):
-    """Test fitting the model with default 'FAST_ML' uses auto-detected metadata."""
+    """
+    Test that fitting the synthesizer with default settings and no metadata triggers automatic metadata detection.
+    
+    Verifies that the synthesizer auto-detects column types from the input data, initializes the model, and logs the metadata detection process.
+    """
     synthesizer = PopulationSynthesizer() # No metadata in __init__
     with caplog.at_level(logging.INFO):
         synthesizer.fit(sample_data) # No metadata in fit()
@@ -106,7 +138,9 @@ def test_fit_model_default_uses_autodetect(sample_data, caplog):
 
 
 def test_fit_model_uses_metadata_from_init(sample_data, sample_metadata_dict, caplog):
-    """Test fit() uses metadata provided during __init__ if not overridden in fit()."""
+    """
+    Verify that the fit() method uses the metadata provided at initialization when no metadata is passed to fit(), and logs the correct message.
+    """
     synthesizer = PopulationSynthesizer(metadata_dict=sample_metadata_dict)
     with caplog.at_level(logging.INFO):
         synthesizer.fit(sample_data) # No metadata_dict here, should use from __init__
@@ -117,7 +151,11 @@ def test_fit_model_uses_metadata_from_init(sample_data, sample_metadata_dict, ca
 
 
 def test_fit_model_metadata_arg_overrides_init_metadata(sample_data, sample_metadata_dict, caplog):
-    """Test fit(metadata_dict=...) overrides metadata from __init__."""
+    """
+    Test that passing a metadata dictionary to the `fit()` method overrides the metadata provided during initialization.
+    
+    Verifies that the synthesizer uses the metadata passed to `fit()`, logs the override, and updates internal metadata accordingly, including PII flags.
+    """
     init_metadata = sample_metadata_dict.copy() # Original metadata for init
 
     # Create a different metadata for the fit method
@@ -141,7 +179,9 @@ def test_fit_model_metadata_arg_overrides_init_metadata(sample_data, sample_meta
 
 
 def test_fit_model_logs_fitting_messages(sample_data, caplog): # Renamed from test_fit_model_logs_messages
-    """Test that fitting the model logs appropriate fitting stage messages."""
+    """
+    Verify that fitting the synthesizer logs messages indicating the start and completion of model fitting, including the model name.
+    """
     synthesizer = PopulationSynthesizer()
     with caplog.at_level(logging.INFO):
         synthesizer.fit(sample_data)
@@ -151,7 +191,11 @@ def test_fit_model_logs_fitting_messages(sample_data, caplog): # Renamed from te
 
 
 def test_fit_model_with_explicit_metadata_passed_to_fit(sample_data, sample_metadata_dict, caplog): # Renamed
-    """Test fitting the model with metadata explicitly passed to fit() method."""
+    """
+    Test that passing metadata explicitly to the fit() method uses the provided metadata and logs the correct message.
+    
+    Verifies that the synthesizer uses the metadata passed to fit(), not any default or previously set metadata, and that the appropriate log message is emitted.
+    """
     synthesizer = PopulationSynthesizer() # No metadata at init
     with caplog.at_level(logging.INFO):
         synthesizer.fit(sample_data, metadata_dict=sample_metadata_dict)
@@ -162,19 +206,25 @@ def test_fit_model_with_explicit_metadata_passed_to_fit(sample_data, sample_meta
 
 
 def test_fit_model_with_empty_data():
-    """Test fitting with empty data."""
+    """
+    Test that fitting the synthesizer with an empty DataFrame raises a ValueError indicating that input data cannot be empty.
+    """
     synthesizer = PopulationSynthesizer()
     with pytest.raises(ValueError, match="Input data cannot be empty."):
         synthesizer.fit(pd.DataFrame())
 
 def test_sample_before_fit():
-    """Test sampling before fitting the model."""
+    """
+    Verify that calling `sample()` before fitting the synthesizer raises a `RuntimeError`.
+    """
     synthesizer = PopulationSynthesizer()
     with pytest.raises(RuntimeError, match="Model has not been fitted yet. Call fit() first."):
         synthesizer.sample(num_rows=10)
 
 def test_sample_data(sample_data):
-    """Test generating synthetic samples."""
+    """
+    Test that the synthesizer generates a DataFrame of synthetic samples with the correct number of rows and matching columns after fitting.
+    """
     synthesizer = PopulationSynthesizer()
     synthesizer.fit(sample_data)
 
@@ -188,7 +238,11 @@ def test_sample_data(sample_data):
     # SDV might alter types slightly (e.g. int64 to float64 if NaNs are possible)
 
 def test_sample_data_logs_messages(sample_data, caplog):
-    """Test that sampling data logs appropriate messages."""
+    """
+    Verify that the `sample` method logs informative messages during synthetic data generation.
+    
+    This test fits the synthesizer on sample data, generates synthetic samples, and asserts that log messages indicating the start and completion of data generation are present. It also checks that the number of generated samples matches the requested amount.
+    """
     synthesizer = PopulationSynthesizer()
     synthesizer.fit(sample_data)
 
@@ -203,6 +257,11 @@ def test_sample_data_logs_messages(sample_data, caplog):
 
 def test_get_metadata(sample_data, sample_metadata_dict):
     # For more robust checks, one might compare distributions or use SDV's evaluation tools.
+    """
+    Checks that the metadata returned by the synthesizer after fitting matches the original metadata dictionary.
+    
+    Fits the PopulationSynthesizer with provided sample data and metadata, retrieves the metadata using `get_metadata()`, and asserts that it is equal to the original metadata dictionary.
+    """
     for col in sample_data.columns:
         if sample_data[col].dtype == 'object': # Categorical
              assert synthetic_data[col].dtype == 'object' or pd.api.types.is_categorical_dtype(synthetic_data[col])
@@ -212,12 +271,22 @@ def test_get_metadata(sample_data, sample_metadata_dict):
 
 
 def test_get_metadata(sample_data, sample_metadata_dict):
+    """
+    Test that `get_metadata()` returns the metadata dictionary provided during fitting.
+    
+    Verifies that after fitting the synthesizer with explicit metadata, the retrieved metadata matches the original input.
+    """
     synthesizer = PopulationSynthesizer()
     synthesizer.fit(sample_data, metadata_dict=sample_metadata_dict)
     retrieved_metadata = synthesizer.get_metadata()
     assert retrieved_metadata == sample_metadata_dict
 
 def test_get_metadata_autodetected(sample_data):
+    """
+    Test that metadata is correctly auto-detected after fitting the synthesizer on sample data.
+    
+    Verifies that the retrieved metadata includes expected columns and their SDV data types.
+    """
     synthesizer = PopulationSynthesizer()
     synthesizer.fit(sample_data) # auto-detect metadata
     retrieved_metadata = synthesizer.get_metadata()

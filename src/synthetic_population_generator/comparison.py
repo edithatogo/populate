@@ -2,7 +2,11 @@ import pandas as pd
 from typing import Dict, List, Any, Tuple
 
 def get_numerical_metrics(series: pd.Series) -> Dict[str, Any]:
-    """Calculates summary statistics for a numerical pandas Series."""
+    """
+    Compute summary statistics for a numerical pandas Series.
+    
+    Returns a dictionary containing count, mean, standard deviation, median, minimum, maximum, null count, and null percentage. If the input is not numerical, returns an error dictionary. If the Series is empty or contains only nulls, statistical values are set to NaN.
+    """
     if not pd.api.types.is_numeric_dtype(series):
         return {"error": f"Expected numerical series, got {series.dtype}"}
 
@@ -36,7 +40,11 @@ def get_numerical_metrics(series: pd.Series) -> Dict[str, Any]:
     return metrics
 
 def get_categorical_metrics(series: pd.Series) -> Dict[str, Any]:
-    """Calculates summary statistics for a categorical pandas Series."""
+    """
+    Compute summary statistics for a categorical, object, or string pandas Series.
+    
+    Returns a dictionary containing the number of unique non-null values, the mode (most frequent value), the frequency and percentage of the mode, and null value counts and percentages. If the Series is empty or contains only nulls, returns zero counts and "N/A" for the mode. If the input is not categorical-like, returns an error dictionary.
+    """
     # Also treat object dtype as categorical for this purpose
     if not (pd.api.types.is_categorical_dtype(series) or pd.api.types.is_object_dtype(series) or pd.api.types.is_string_dtype(series)):
         return {"error": f"Expected categorical, object or string series, got {series.dtype}"}
@@ -79,18 +87,20 @@ def get_categorical_metrics(series: pd.Series) -> Dict[str, Any]:
 
 def compare_columns(df1: pd.DataFrame, df2: pd.DataFrame, columns: List[str]) -> Dict[str, Dict[str, Any]]:
     """
-    Compares specified columns between two DataFrames and returns a dictionary of metrics.
-
-    Args:
-        df1: First DataFrame.
-        df2: Second DataFrame.
-        columns: A list of column names to compare.
-
+    Compare specified columns between two DataFrames and return summary metrics for each.
+    
+    For each column in the input list, determines its presence and type in both DataFrames, computes appropriate summary statistics (numerical or categorical), and reports type mismatches or missing columns with structured error messages.
+    
+    Parameters:
+        df1 (pd.DataFrame): The first DataFrame to compare.
+        df2 (pd.DataFrame): The second DataFrame to compare.
+        columns (List[str]): List of column names to compare.
+    
     Returns:
-        A dictionary where keys are column names. Each value is a dict with keys
-        'type', 'df1_metrics', and 'df2_metrics'.
-        'type' can be 'numerical', 'categorical', 'mixed_types', 'only_in_df1',
-        'only_in_df2', or 'not_found'.
+        Dict[str, Dict[str, Any]]: A dictionary keyed by column name, where each value contains:
+            - 'type': Indicates the comparison result ('numerical', 'categorical', 'mixed_types', 'only_in_df1', 'only_in_df2', or 'not_found').
+            - 'df1_metrics': Summary metrics or error information for df1.
+            - 'df2_metrics': Summary metrics or error information for df2.
     """
     results: Dict[str, Dict[str, Any]] = {}
 

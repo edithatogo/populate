@@ -15,20 +15,10 @@ class IPFSynthesizer:
                  total_population_target: float = None,
                  config: dict = None):
         """
-        Initializes the Iterative Proportional Fitting (IPF) Synthesizer.
-
-        Args:
-            seed_df (pd.DataFrame): Seed microdata. Must contain columns specified in constraint_keys.
-            constraint_dfs (list[pd.DataFrame]): List of DataFrames, each a constraint table (marginal).
-            constraint_keys (list[list[str]]): List of lists of column names. Each inner list maps
-                                               seed_df columns to dimensions of the corresponding constraint_df.
-            constraint_value_cols (list[str]): List of column names in each constraint_df that hold target counts.
-            max_iterations (int, optional): Maximum IPF iterations. Defaults to 100.
-            tolerance (float, optional): Convergence tolerance. Defaults to 1e-4.
-            total_population_target (float, optional): If provided, final weights will be scaled to sum to this value.
-                                                       If None, weights sum to the sum of the first constraint table.
-                                                       Defaults to None.
-        """
+                 Initialize the IPFSynthesizer with seed microdata, marginal constraints, and IPF parameters.
+                 
+                 Validates and stores the seed DataFrame, constraint DataFrames, constraint keys, and value columns. Determines IPF parameters (`max_iterations`, `tolerance`) from arguments, configuration, or defaults. Initializes uniform weights for the seed data and sets the total population target, defaulting to the sum of the first constraint if not provided. Prepares the synthesizer for fitting and sampling synthetic populations.
+                 """
         # --- Input Validations ---
         if not isinstance(seed_df, pd.DataFrame) or seed_df.empty:
             raise ValueError("seed_df must be a non-empty Pandas DataFrame.")
@@ -95,8 +85,11 @@ class IPFSynthesizer:
 
     def fit(self):
         """
-        Performs the Iterative Proportional Fitting procedure.
-        Updates `self.weights` in place.
+        Adjusts the weights on the seed microdata using Iterative Proportional Fitting (IPF) to match the specified marginal constraints.
+        
+        The method updates `self.weights` in place by iteratively scaling weights so that the weighted marginals of the seed data align with the target values in the constraint DataFrames. Convergence is determined by the maximum absolute difference between weighted marginals and targets across all constraints falling below the specified tolerance, or by reaching the maximum number of iterations. If a total population target is set, weights are rescaled to match it after each iteration.
+        
+        Logs warnings if categories in the constraints are not represented in the seed data or if all weights become zero. Marks the instance as converged if the tolerance criterion is met.
         """
         logger.info("Starting IPF fit process...")
         if self.seed_df.empty or not self.constraint_dfs:
@@ -210,16 +203,16 @@ class IPFSynthesizer:
 
     def sample(self, num_rows: int) -> pd.DataFrame:
         """
-        Samples from the seed DataFrame using the calculated IPF weights.
-
-        Args:
-            num_rows (int): The number of synthetic records to generate.
-
+        Generate a synthetic sample from the seed data using the fitted IPF weights.
+        
+        Parameters:
+            num_rows (int): Number of synthetic records to generate.
+        
         Returns:
-            pd.DataFrame: A DataFrame containing the synthetic population.
-
+            pd.DataFrame: DataFrame containing the sampled synthetic population.
+        
         Raises:
-            RuntimeError: If `fit()` has not been called successfully.
+            RuntimeError: If the IPF model has not been fitted with `fit()`.
         """
         if self.weights is None or self.weights.empty or self.iterations_done_ == 0:
             raise RuntimeError("IPF model has not been fitted yet. Call fit() first.")

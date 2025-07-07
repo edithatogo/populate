@@ -32,13 +32,9 @@ import yaml # For loading seed parameters YAML
 @click.pass_context
 def populate(ctx, config_file, log_level):
     """
-    PopuLate: A CLI tool for generating synthetic populations.
-
-    This tool facilitates fetching data from sources like Statistics New Zealand (StatsNZ)
-    and generating synthetic datasets using the Synthetic Data Vault (SDV) library.
-
-    Use --config-file to specify a custom configuration path.
-    Use --log-level to set logging verbosity for the current command.
+    Initializes the PopuLate CLI context, loading configuration and setting up logging.
+    
+    Loads configuration from the specified YAML file and configures logging based on the provided log level or configuration settings. This function prepares the CLI context for all subcommands.
     """
     ctx.ensure_object(dict)
 
@@ -67,14 +63,9 @@ def populate(ctx, config_file, log_level):
 @click.pass_context
 def list_collections(ctx, api_key):
     """
-    Lists available data collections from the StatsNZ OData API root.
-
-    This command attempts to retrieve a list of collections directly from the API's
-    base URL (typically https://api.stats.govt.nz/opendata/v1). The reliability and
-    format of this list can vary by OData service.
-
-    For a definitive list of queryable collections (EntitySets), you should always
-    refer to the service's $metadata document (e.g., <SERVICE_ROOT>/$metadata).
+    List available data collections from the StatsNZ OData API root.
+    
+    Attempts to retrieve and display collections/entities directly from the API's base URL. The output includes each collection's name, kind, and URL if available. If no collections are found or the response is unexpected, a message is shown. For a complete list of queryable collections, users are advised to consult the service's $metadata document.
     """
     config = ctx.obj['CONFIG']
 
@@ -116,19 +107,17 @@ def list_collections(ctx, api_key):
 @click.pass_context
 def fetch_data(ctx, collection_name, output_file, odata_filter, odata_select, odata_top, api_key):
     """
-    Fetches data from a specified StatsNZ OData COLLECTION_NAME and saves it to OUTPUT_FILE.
-
-    COLLECTION_NAME is the name of the dataset as found in the StatsNZ OData service (see $metadata).
-
-    OData parameters ($filter, $select, $top) can be used to refine the query.
-    It is highly recommended to use $top for initial exploration or $filter to limit results
-    from large collections.
-
-    Example:
-
-      populate fetch-data DPEEstimatesAndProjections -o data/population_estimates.csv \\
-          --odata-top 1000 --odata-filter "Year eq 2023 and Sex eq 'Female'" \\
-          --odata-select "Year,Age,PopulationCount,Region"
+    Fetches data from a specified StatsNZ OData collection and saves it as a CSV file.
+    
+    Parameters:
+        collection_name (str): The name of the StatsNZ OData collection to fetch data from.
+        output_file (str): Path to the CSV file where the fetched data will be saved.
+        odata_filter (str): Optional OData $filter expression to restrict rows.
+        odata_select (str): Optional OData $select expression to specify columns.
+        odata_top (int): Optional OData $top value to limit the number of rows.
+        api_key (str): Optional API key to override the default configuration.
+    
+    If the query returns data, it is saved to the specified output file in CSV format. If no data is returned, a warning is displayed. Errors during data fetching or saving are logged and reported to the user.
     """
     config = ctx.obj['CONFIG']
     effective_api_key = api_key
@@ -182,14 +171,14 @@ def fetch_data(ctx, collection_name, output_file, odata_filter, odata_select, od
 @click.pass_context
 def filter_data(ctx, input_csv_path, output_file, conditions):
     """
-    Filters rows from an INPUT_CSV based on specified CONDITIONS.
-
-    CONDITIONS must be a valid JSON string.
-    See 'utils.filter_dataframe' docstring or API docs for the condition format.
-
-    Example:
-
-      populate filter-data input.csv -o filtered.csv -c '{"age": [">", 25], "income": ["<=", 60000]}'
+    Filter rows from a CSV file based on JSON-defined conditions and save the result to a new CSV file.
+    
+    Parameters:
+        input_csv_path (str): Path to the input CSV file to be filtered.
+        output_file (str): Path where the filtered CSV will be saved.
+        conditions (str): JSON string specifying filter conditions as a dictionary.
+    
+    The conditions parameter must be a valid JSON object where each key is a column name and each value is a filter operation and value (e.g., '{"age": [">", 25]}'). If the input file is empty or malformed, an empty output file is created or an error is reported.
     """
     logger.info(f"Executing 'filter-data'. Input: {input_csv_path}, Output: {output_file}, Conditions: {conditions}")
 
@@ -275,19 +264,16 @@ def filter_data(ctx, input_csv_path, output_file, conditions):
 @click.pass_context
 def synthesize(ctx, input_path, output_file, num_rows, metadata_path, model_name):
     """
-    Generates a synthetic population from an INPUT_CSV_PATH file using SDV.
-
-    The INPUT_CSV_PATH should point to a CSV file containing the real data to model.
-
-    If --metadata-path is not provided, SDV will attempt to auto-detect the metadata
-    (column types, etc.) from the input data. For best results, providing well-defined
-    metadata is often recommended.
-
-    Example:
-
-      populate synthesize path/to/real_data.csv -o path/to/synthetic_data.csv -n 1000
-
-      populate synthesize real_data.csv -o synth_data.csv -n 500 --metadata-path my_metadata.json
+    Generates a synthetic dataset from real data using an SDV model.
+    
+    Loads real data from a CSV file, optionally applies user-provided metadata, fits the specified SDV synthesizer model, and generates a synthetic dataset with the requested number of rows. The synthetic data is saved to the specified output CSV file.
+    
+    Parameters:
+        input_path (str): Path to the input CSV file containing real data.
+        output_file (str): Path to save the generated synthetic CSV data.
+        num_rows (int): Number of synthetic rows to generate.
+        metadata_path (str or None): Optional path to a JSON file specifying metadata for the synthesizer. If not provided, metadata is auto-detected.
+        model_name (str): Name of the SDV model to use for synthesis (e.g., 'FAST_ML', 'GaussianCopula', 'CTGAN', 'TVAE').
     """
     logger.info(f"Executing 'synthesize'. Input: {input_path}, Output: {output_file}, Model: {model_name}, Rows: {num_rows}, Metadata: {metadata_path if metadata_path else 'Auto-detect'}") # Added model_name to log
 
@@ -367,20 +353,24 @@ def synthesize(ctx, input_path, output_file, num_rows, metadata_path, model_name
 def synthesize_ipf(ctx, seed_csv, constraint_csv, constraint_keys, constraint_values,
                    output_file, num_rows, max_iterations, tolerance, total_pop_target):
     """
-    Generates a synthetic population using Iterative Proportional Fitting (IPF).
-
-    Requires a seed microdata CSV, and one or more constraint table CSVs.
-    For each constraint table, you must specify the corresponding key columns
-    (from the seed data) and the name of the column containing target values.
-    The order of -ck and -cv options must match the order of -cc options.
-
-    Example:
-
-      populate synthesize-ipf --seed seed.csv \\
-        -cc age_sex_constraints.csv -ck "age_group,sex" -cv "total" \\
-        -cc region_constraints.csv -ck "region" -cv "target_pop" \\
-        -o ipf_population.csv -n 10000
-    """
+                   Generate a synthetic population using Iterative Proportional Fitting (IPF) based on seed microdata and one or more constraint tables.
+                   
+                   Loads a seed dataset and multiple constraint tables, applies IPF to fit the seed data to the constraints, and outputs a synthetic population of the specified size to a CSV file. Each constraint table must have corresponding key columns and a value column, with the order of keys and values matching the order of constraint tables.
+                   
+                   Parameters:
+                       seed_csv (str): Path to the seed microdata CSV file.
+                       constraint_csv (list of str): Paths to one or more constraint table CSV files.
+                       constraint_keys (list of str): Comma-separated column names (per constraint) used as keys for matching constraints.
+                       constraint_values (list of str): Column names (per constraint) containing the target values.
+                       output_file (str): Path to save the generated synthetic population CSV.
+                       num_rows (int): Number of synthetic records to generate.
+                       max_iterations (int): Maximum number of IPF iterations.
+                       tolerance (float): Convergence tolerance for IPF.
+                       total_pop_target (int or None): Optional total population target for scaling.
+                   
+                   Raises:
+                       Exits the CLI with an error message if input files are missing, empty, or if the number of constraints, keys, and values do not match.
+                   """
     logger.info(f"Executing 'synthesize-ipf'. Seed: {seed_csv}, Constraints: {len(constraint_csv)} tables, Output: {output_file}")
 
     if not (len(constraint_csv) == len(constraint_keys) == len(constraint_values)):
@@ -484,15 +474,9 @@ def synthesize_ipf(ctx, seed_csv, constraint_csv, constraint_keys, constraint_va
 @click.pass_context
 def generate_seed(ctx, parameters, output_seed, num_rows):
     """
-    Generates seed microdata based on column parameters defined in a YAML file.
-
-    The PARAMETERS_YAML_PATH should point to a YAML file specifying column names,
-    data types (sdtypes), distributions, and other generation parameters.
-    See documentation for the expected format of this YAML file.
-
-    Example:
-
-      populate generate-seed -p config/seed_parameters.yaml -o data/generated_seed.csv -n 5000
+    Generate seed microdata as a CSV file using column parameters defined in a YAML configuration.
+    
+    Loads column definitions, data types, and distributions from a YAML file, then generates synthetic seed data with the specified or overridden number of rows and saves it to the provided output path. Handles YAML parsing errors, file issues, and generation errors with user-friendly messages.
     """
     logger.info(f"Executing 'generate-seed'. Parameters file: {parameters}, Output: {output_seed}, Num_rows override: {num_rows if num_rows is not None else 'N/A'}")
 
@@ -560,14 +544,9 @@ def generate_seed(ctx, parameters, output_seed, num_rows):
 @click.pass_context
 def combine_datasets(ctx, input_file, output_file):
     """
-    Combines multiple CSV datasets (e.g., synthetic cohorts) into a single CSV file.
-
-    Datasets are concatenated vertically. Assumes column alignment or handles
-    misalignment by creating NaNs (default pandas.concat behavior).
-
-    Example:
-
-      populate combine-datasets -i cohort1.csv -i cohort2.csv -o combined_population.csv
+    Combines multiple CSV datasets into a single CSV file by vertically concatenating them.
+    
+    Each input file is loaded as a DataFrame and combined, preserving all columns and filling missing values with NaN where columns do not align. Files with no columns are skipped. The resulting combined dataset is saved to the specified output file.
     """
     logger.info(f"Executing 'combine-datasets'. Inputs: {input_file}, Output: {output_file}")
 
@@ -622,7 +601,15 @@ if __name__ == '__main__':
 from .comparison import compare_columns # Import the comparison function
 
 def format_comparison_results_text(results: dict) -> str:
-    """Formats the comparison results into a human-readable text block."""
+    """
+    Format column comparison results into a readable text report.
+    
+    Parameters:
+        results (dict): A dictionary containing comparison metrics for each column, including types, metrics for each file, and any error messages.
+    
+    Returns:
+        str: A formatted string summarizing the comparison of specified columns between two datasets, including metrics and error messages where applicable.
+    """
     output_lines = ["\n--- Column Comparison Report ---"]
 
     for col_name, data in results.items():
@@ -687,15 +674,14 @@ def format_comparison_results_text(results: dict) -> str:
 @click.pass_context
 def compare_data(ctx, file1, file2, columns):
     """
-    Compares specified columns between two CSV datasets (file1 and file2).
-
-    Calculates and displays key summary statistics for numerical and categorical
-    columns side-by-side. This helps in evaluating the similarity between
-    the two datasets, for instance, a real dataset and a synthetic one.
-
-    Example:
-
-      populate compare-data --file1 real_data.csv --file2 synthetic_data.csv --columns "Age,Region,Income"
+    Compare specified columns between two CSV files and display summary statistics side by side.
+    
+    Loads two CSV datasets and computes key summary metrics for the given columns, allowing evaluation of similarities or differences between datasets (e.g., real vs. synthetic data). Results are formatted for human-readable output. Handles empty files and malformed input gracefully.
+    
+    Parameters:
+        file1 (str): Path to the first CSV file.
+        file2 (str): Path to the second CSV file.
+        columns (str): Comma-separated list of column names to compare.
     """
     logger.info(f"Executing 'compare-data'. File1: {file1}, File2: {file2}, Columns: {columns}")
 

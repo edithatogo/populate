@@ -17,17 +17,15 @@ SUPPORTED_MODELS = {
 class PopulationSynthesizer:
     def __init__(self, metadata_dict: dict = None, model_name: str = 'FAST_ML', model_kwargs: dict = None):
         """
-        Initializes the Population Synthesizer.
-
-        Args:
-            metadata_dict (dict, optional): A dictionary defining the metadata
-                                            for the table. If None, metadata will be
-                                            inferred from the data during fit().
-            model_name (str, optional): The name of the SDV model to use.
-                                        Defaults to 'FAST_ML'.
-                                        Supported: 'FAST_ML', 'GaussianCopula', 'CTGAN', 'TVAE'.
-            model_kwargs (dict, optional): Additional keyword arguments to pass to the
-                                           SDV model's constructor. Defaults to None.
+        Initialize a PopulationSynthesizer for generating synthetic data using a specified SDV single-table model.
+        
+        Parameters:
+            metadata_dict (dict, optional): Table metadata to use for the synthesizer. If not provided, metadata will be inferred during fitting.
+            model_name (str, optional): Name of the SDV model to use ('FAST_ML', 'GaussianCopula', 'CTGAN', or 'TVAE'). Defaults to 'FAST_ML'.
+            model_kwargs (dict, optional): Additional keyword arguments for the SDV model constructor.
+        
+        Raises:
+            ValueError: If an unsupported model name is provided.
         """
         self.model_name = model_name
         self.model_kwargs = model_kwargs if model_kwargs is not None else {}
@@ -48,12 +46,14 @@ class PopulationSynthesizer:
 
     def fit(self, data: pd.DataFrame, metadata_dict: dict = None):
         """
-        Fits an SDV model to the provided data.
-
-        Args:
+        Fit the SDV synthesizer model to the provided DataFrame using specified or detected metadata.
+        
+        Parameters:
             data (pd.DataFrame): The input data to fit the model on.
-            metadata_dict (dict, optional): If provided, this metadata will be used.
-                                           Otherwise, it will be detected from data.
+            metadata_dict (dict, optional): Metadata to use for fitting. If not provided, metadata is detected from the data.
+        
+        Raises:
+            ValueError: If the input data is empty.
         """
         if data.empty:
             raise ValueError("Input data cannot be empty.")
@@ -109,16 +109,16 @@ class PopulationSynthesizer:
 
     def sample(self, num_rows: int) -> pd.DataFrame:
         """
-        Generates synthetic samples from the fitted model.
-
-        Args:
-            num_rows (int): The number of synthetic rows to generate.
-
+        Generate a synthetic population of the specified size using the fitted SDV model.
+        
+        Parameters:
+            num_rows (int): Number of synthetic rows to generate.
+        
         Returns:
-            pd.DataFrame: A DataFrame containing the synthetic population.
-
+            pd.DataFrame: DataFrame containing the generated synthetic samples.
+        
         Raises:
-            RuntimeError: If the model has not been fitted yet.
+            RuntimeError: If called before the model has been fitted.
         """
         if self.model is None:
             raise RuntimeError("Model has not been fitted yet. Call fit() first.")
@@ -130,10 +130,10 @@ class PopulationSynthesizer:
 
     def get_metadata(self) -> dict:
         """
-        Returns the metadata used by the synthesizer.
-
+        Return the synthesizer's metadata as a dictionary.
+        
         Returns:
-            dict: The metadata as a dictionary.
+            dict: The metadata describing the data schema used for synthesis.
         """
         return self.metadata.to_dict()
 
