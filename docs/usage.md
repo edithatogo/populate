@@ -261,7 +261,58 @@ The `populate` CLI provides commands for common operations. Ensure you have inst
         *   `--metadata-path METADATA_JSON_PATH`: Path to an SDV metadata JSON file. If not given, metadata is auto-detected.
         *   `-m, --model-name MODEL`: Name of the SDV model to use (e.g., `FAST_ML`, `GaussianCopula`, `CTGAN`, `TVAE`). Default: `FAST_ML`.
 
-4.  **`filter-data`**: Filters rows from an input CSV based on JSON conditions. Useful for preparing cohort-specific seed data or constraints.
+4.  **`generate-seed`**: Generates seed microdata from a YAML parameter definition file.
+    ```bash
+    populate generate-seed --parameters <params.yaml> --output-seed <output_seed.csv> --num-rows <N>
+    ```
+    *   **Purpose:** Creates a synthetic seed dataset based on user-defined parameters for each column, such as data types, ranges, categories, and distributions. This is useful when a real seed dataset is unavailable or needs to be constructed with specific characteristics.
+    *   **Example YAML (`params.yaml`):**
+        ```yaml
+        # params.yaml
+        dataset_name: "my_custom_seed"
+        description: "Seed data for testing population synthesis."
+        num_rows: 1000 # Default number of rows if --num-rows CLI option is not used
+
+        columns:
+          - name: "person_id"
+            sdtype: "id"
+            parameters:
+              id_type: "uuid" # Or "integer_sequential"
+          - name: "age"
+            sdtype: "numerical"
+            parameters:
+              subtype: "integer"
+              min: 0
+              max: 95
+          - name: "gender"
+            sdtype: "categorical"
+            parameters:
+              categories: ["Male", "Female", "Other"]
+              # probabilities: [0.48, 0.49, 0.03] # Optional
+          - name: "income_band"
+            sdtype: "numerical"
+            parameters:
+              subtype: "integer"
+              distribution: "uniform"
+              min: 1
+              max: 5
+          - name: "registration_date"
+            sdtype: "datetime"
+            parameters:
+              format: "%Y-%m-%d"
+              start: "2021-01-01"
+              end: "2023-12-31"
+        ```
+    *   **Example CLI Usage:**
+        ```bash
+        populate generate-seed --parameters config/seed_definitions.yaml --output-seed data/generated_seed.csv --num-rows 5000
+        ```
+    *   **Key Options:**
+        *   `--parameters FILEPATH, -p FILEPATH`: (Required) Path to the YAML file defining seed generation parameters.
+        *   `--output-seed FILEPATH, -o FILEPATH`: (Required) Path to save the generated seed data CSV file.
+        *   `--num-rows N, -n N`: (Required) Number of seed records to generate. Overrides `num_rows` in the YAML file if both are present.
+
+5.  **`filter-data`**: Filters rows from an input CSV based on JSON conditions. Useful for preparing cohort-specific seed data or constraints.
     ```bash
     populate filter-data <INPUT_CSV> -o <OUTPUT_CSV> -c <CONDITIONS_JSON_STRING>
     ```
@@ -274,7 +325,7 @@ The `populate` CLI provides commands for common operations. Ensure you have inst
         *   `-o, --output-file OUTPUT_CSV`
         *   `-c, --conditions CONDITIONS_JSON_STRING` (Refer to API docs for `utils.filter_dataframe` for condition format)
 
-5.  **`synthesize-ipf`**: Generates a synthetic population using Iterative Proportional Fitting.
+6.  **`synthesize-ipf`**: Generates a synthetic population using Iterative Proportional Fitting.
     ```bash
     populate synthesize-ipf --seed <seed.csv> -cc <constraint1.csv> -ck <keys1> -cv <val1> \
                             [-cc <constraint2.csv> -ck <keys2> -cv <val2> ...] \
@@ -297,7 +348,7 @@ The `populate` CLI provides commands for common operations. Ensure you have inst
         *   `-n, --num-rows N`: (Required) Number of synthetic individuals to sample.
         *   `--max-iterations INT`, `--tolerance FLOAT`, `--total-pop-target FLOAT`: IPF control parameters.
 
-6.  **`combine-datasets`**: Combines multiple input CSV files into a single output CSV file.
+7.  **`combine-datasets`**: Combines multiple input CSV files into a single output CSV file.
     ```bash
     populate combine-datasets -i <input1.csv> -i <input2.csv> ... -o <combined_output.csv>
     ```
@@ -311,7 +362,7 @@ The `populate` CLI provides commands for common operations. Ensure you have inst
         *   `--add-source-column [NAME]`: (Optional) Adds a column with the given NAME (or 'source' if NAME omitted) indicating the index of the input file for each row. *Note: The current CLI implementation of this option might be basic; refer to latest help `-h`.*
 
 
-7.  **`compare-data`**: Compares specified columns between two CSV datasets.
+8.  **`compare-data`**: Compares specified columns between two CSV datasets.
     ```bash
     populate compare-data --file1 <file1.csv> --file2 <file2.csv> --columns "col1,col2,..."
     ```
