@@ -10,21 +10,9 @@ logger = logging.getLogger(__name__)
 class StatsNZAPIClient:
     def __init__(self, api_key: str = None, session: requests.Session = None, config: dict = None):
         """
-        Initializes the API client for the StatsNZ OData API.
-
-        The API key can be provided directly or loaded from the `config` dictionary.
-        If an `api_key` is provided directly, it takes precedence over the one in `config`.
-
-        Args:
-            api_key (str, optional): The API key (Ocp-Apim-Subscription-Key) for authenticated access.
-                                     StatsNZ may require this for certain datasets. Check their documentation.
-                                     Defaults to None.
-            session (requests.Session, optional): A requests Session object to use for making HTTP requests.
-                                                 If None, a new session will be created. Defaults to None.
-            config (dict, optional): A configuration dictionary, typically loaded from `config.yaml`.
-                                     Expected to have a structure like:
-                                     `{'statsnz_api': {'api_key': 'YOUR_KEY'}}`.
-                                     Defaults to None.
+        Initialize a StatsNZ OData API client with optional API key, session, and configuration.
+        
+        If both an API key and a config dictionary are provided, the direct API key takes precedence. Sets up HTTP headers for authenticated or unauthenticated requests and prepares a requests session for API communication.
         """
         resolved_api_key = api_key # Direct api_key takes precedence
 
@@ -52,18 +40,14 @@ class StatsNZAPIClient:
 
     def list_collections(self) -> list:
         """
-        Attempts to list available collections (datasets) from the OData service root.
-        The actual structure of the response needs to be verified by inspecting the API.
-        This method is speculative and depends on the OData service providing a list of collections at its root.
-        For a definitive list, consult the $metadata document of the service.
-
+        Retrieve a list of available collections (datasets) from the StatsNZ OData service root.
+        
         Returns:
-            list: A list of collection details (often including 'name', 'kind', 'url'),
-                  or an empty list if unsuccessful or the format is not as expected.
-
+            list: A list of collection metadata dictionaries, or an empty list if none are found.
+        
         Raises:
             requests.exceptions.HTTPError: If the API request fails.
-            ValueError: If JSON decoding fails.
+            ValueError: If the response cannot be decoded as JSON.
         """
         logger.info(f"Attempting to list collections from OData service root: {STATS_NZ_ODATA_API_BASE_URL}")
         try:
@@ -97,26 +81,18 @@ class StatsNZAPIClient:
 
     def get_data_from_collection(self, collection_name: str, odata_query_params: dict = None) -> pd.DataFrame:
         """
-        Fetches data from a specific OData collection (dataset).
-        Handles OData pagination using "@odata.nextLink".
-
-        Args:
-            collection_name (str): The name of the OData collection (e.g., "AbsSampleDataset").
-                                   This needs to be discovered by exploring the API, typically via the
-                                   service's $metadata document (e.g., https://api.stats.govt.nz/opendata/v1/$metadata).
-            odata_query_params (dict, optional): OData query parameters like $filter, $select, $top, $skip.
-                                      Example: {"$filter": "SEX eq '1'", "$select": "SEX,REGION,VALUE"}
-                                      Defaults to None (fetch all data).
-                                      WARNING: Fetching all data from large collections can be very slow and resource-intensive.
-                                      It is STRONGLY recommended to use $top for initial exploration and $filter
-                                      to narrow down results for production queries.
-
+        Retrieve data from a specified OData collection, supporting OData query parameters and automatic pagination.
+        
+        Parameters:
+            collection_name (str): Name of the OData collection to query.
+            odata_query_params (dict, optional): Dictionary of OData query parameters (e.g., $filter, $select, $top, $skip) to refine the data request.
+        
         Returns:
-            pd.DataFrame: A Pandas DataFrame containing the data. Returns an empty DataFrame if no data found.
-
+            pd.DataFrame: DataFrame containing all retrieved rows from the collection, or an empty DataFrame if no data is found.
+        
         Raises:
-            requests.exceptions.HTTPError: If an API request fails. Specific messages are logged for 401/403 and 404.
-            ValueError: If the collection_name is not provided, or if JSON/data format is unexpected.
+            requests.exceptions.HTTPError: If the API request fails (e.g., authentication or collection not found).
+            ValueError: If collection_name is missing or the response format is invalid.
         """
         if not collection_name:
             raise ValueError("collection_name must be provided.")

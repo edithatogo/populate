@@ -13,20 +13,26 @@ nox.options.sessions = ["lint", "mypy", "tests"]
 
 @nox.session(python=PYTHON_VERSIONS[-1]) # Run linting with the latest Python version
 def lint(session):
-    """Run linters (flake8 and black)."""
+    """
+    Run code quality checks using flake8 and verify code formatting with black in check mode on specified source and test paths.
+    """
     session.install("flake8", "black")
     session.run("flake8", *LINT_PATHS)
     session.run("black", "--check", *LINT_PATHS)
 
 @nox.session(python=PYTHON_VERSIONS[-1])
 def format(session):
-    """Run black to format the code."""
+    """
+    Formats code in the specified paths using Black.
+    """
     session.install("black")
     session.run("black", *LINT_PATHS)
 
 @nox.session(python=PYTHON_VERSIONS)
 def mypy(session):
-    """Run mypy static type checker."""
+    """
+    Run the mypy static type checker on the source directory with required type stubs and dependencies installed.
+    """
     session.install("mypy", "pandas-stubs", "requests-stubs") # Add stubs for libraries
     session.install("-r", "requirements.txt")
     # It's often better to install project dependencies if mypy needs to understand them
@@ -36,7 +42,11 @@ def mypy(session):
 
 @nox.session(python=PYTHON_VERSIONS)
 def tests(session):
-    """Run tests using pytest."""
+    """
+    Run the test suite using pytest with all runtime and development dependencies installed.
+    
+    Any additional arguments provided to the session are passed through to pytest.
+    """
     session.install("-r", "requirements.txt")
     session.install("-r", "requirements-dev.txt") # pytest, pytest-cov, requests-mock
     # If your project is installable, you might do:
@@ -50,7 +60,11 @@ def tests(session):
 
 @nox.session(python=PYTHON_VERSIONS[-1])
 def docs(session):
-    """Build Sphinx documentation."""
+    """
+    Builds the project's HTML documentation using Sphinx if the configuration file exists.
+    
+    Skips documentation generation if `docs/conf.py` is missing.
+    """
     session.install("-r", "requirements-dev.txt") # For Sphinx and theme
     session.install("-r", "requirements.txt") # For autodoc to import the package
     session.install(".") # Install the package itself so Sphinx can find it
@@ -64,7 +78,11 @@ def docs(session):
 
 @nox.session(python=PYTHON_VERSIONS[-1])
 def coverage(session):
-    """Generate coverage report (assumes tests have been run with --cov)."""
+    """
+    Generate a code coverage report and HTML summary, failing if coverage is below 80%.
+    
+    Assumes tests have already been run with coverage enabled. Outputs a terminal report and generates an HTML report in the `htmlcov` directory.
+    """
     session.install("coverage")
     session.run("coverage", "report", "--fail-under=80") # Example: fail if below 80%
     session.run("coverage", "html")
@@ -84,7 +102,9 @@ if CI_ENVIRONMENT:
 
     @nox.session(python=PYTHON_VERSIONS[-1], name="format_check")
     def format_check(session):
-        """Check formatting with black in CI."""
+        """
+        Checks code formatting using Black in check and diff mode, intended for use in continuous integration environments.
+        """
         session.install("black")
         session.run("black", "--check", "--diff", *LINT_PATHS)
 
