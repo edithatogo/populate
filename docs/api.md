@@ -54,6 +54,60 @@ If an `api_key` is provided directly, it takes precedence over the one in `confi
         *   `ValueError`: If `collection_name` is not provided, or if the OData response format is unexpected (e.g., 'value' field is not a list).
         *   `requests.exceptions.HTTPError`: If an API request fails (e.g., 404 if collection not found, 401/403 for auth issues, 500 for server errors).
 
+### Class `ABSApiClient`
+
+```python
+ABSApiClient(config: dict = None)
+```
+
+Client for interacting with the Australian Bureau of Statistics (ABS) Data API.
+The ABS Data API is SDMX 2.1 compliant and does not require an API key for access.
+API User Guide: [https://www.abs.gov.au/about/data-services/application-programming-interfaces-apis/data-api-user-guide](https://www.abs.gov.au/about/data-services/application-programming-interfaces-apis/data-api-user-guide)
+
+**Parameters:**
+
+*   `config` (dict, optional): Application configuration dictionary. Can be used for future settings like default request timeout or proxy configurations. Defaults to `None`.
+
+**Attributes:**
+
+*   `ABS_API_BASE_URL` (str): The base URL for the ABS REST API (`https://data.api.abs.gov.au/rest/`).
+*   `session` (requests.Session): The session object used for making requests, configured with a User-Agent.
+
+**Methods:**
+
+*   `get_data(dataflow_id: str, series_key: str = "all", agency_id: str = "ABS", query_params: dict = None, output_format: str = "csv") -> pd.DataFrame`
+    *   Fetches data for a given dataflow from the ABS API.
+    *   The primary method for data retrieval, designed to return a pandas DataFrame.
+    *   **Parameters:**
+        *   `dataflow_id` (str): The ID of the dataflow (e.g., "ABS_ANNUAL_ERP_ASGS2021"). Users typically find this from the ABS website.
+        *   `series_key` (str, optional): The SDMX series key for filtering dimensions (e.g., "AUS.MALE.15-19" or "all"). Defaults to "all". Constructing valid series keys requires understanding the specific dataflow's structure (dimensions and their codes).
+        *   `agency_id` (str, optional): The agency ID, part of the SDMX REST URL structure (providerRef). Defaults to "ABS".
+        *   `query_params` (dict, optional): Other URL query parameters supported by the ABS API, such as `startPeriod`, `endPeriod`, `updatedAfter`, `firstNObservations`, `lastNObservations`, `dimensionAtObservation`, `detail`.
+        *   `output_format` (str, optional): Desired output format. Currently supports "csv" (recommended and default) and "json".
+    *   **Returns:** `pd.DataFrame` containing the fetched data. For "csv" format, this is directly parsed. For "json", parsing is currently basic and might raise `NotImplementedError` for complex SDMX-JSON structures; CSV is preferred.
+    *   **Raises:**
+        *   `ValueError`: If an unsupported `output_format` is requested.
+        *   `ABSApiClientError`: For various API interaction or data parsing issues (e.g., HTTP errors, data not found, CSV/JSON parsing failures).
+        *   `NotImplementedError`: If `output_format="json"` is used and the SDMX-JSON structure cannot be simply converted to a DataFrame by the current basic implementation.
+
+*   `list_dataflows(agency_id: str = "ABS", resource_id: str = "all", version: str = "latest", params: dict = None) -> dict`
+    *   **(Placeholder/Experimental)** Attempts to list available dataflows from the ABS API by querying a standard SDMX `/dataflow/...` endpoint.
+    *   The success and structure of the response depend heavily on the ABS API's specific implementation of this SDMX feature. Full parsing of SDMX StructureMessages is complex.
+    *   Users are generally advised to discover dataflow IDs from the ABS website.
+    *   **Returns:** `dict` containing the parsed JSON response if successful, or an error dictionary.
+
+*   `get_dataflow_details(dataflow_id: str, agency_id: str = "ABS", version: str = "latest", params: dict = None) -> dict`
+    *   **(Placeholder/Experimental)** Fetches the Data Structure Definition (DSD) for a given dataflow by querying a standard SDMX `/datastructure/...` endpoint.
+    *   Parsing the full DSD to extract a user-friendly summary of dimensions, codes, and measures is highly complex and not fully implemented. This method currently returns the raw JSON response or an error dictionary.
+    *   Users should refer to the ABS website or data exploration tools to understand dataflow structures.
+    *   **Returns:** `dict` containing the parsed JSON DSD response if successful, or an error dictionary.
+
+### Exception `ABSApiClientError`
+```python
+ABSApiClientError
+```
+Custom exception raised for errors specific to `ABSApiClient` operations.
+
 ---
 
 ## `src.synthetic_population_generator.population_generator`

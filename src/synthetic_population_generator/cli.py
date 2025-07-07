@@ -17,6 +17,7 @@ from .ipf_synthesizer import IPFSynthesizer
 # Import SeedGenerator
 from .seed_generator import SeedGenerator
 import yaml # For loading seed parameters YAML
+from .data_loader import ABSApiClient, ABSApiClientError # Added ABS imports
 
 @click.group(context_settings=dict(help_option_names=['-h', '--help']))
 @click.option('--config-file',
@@ -232,6 +233,93 @@ def filter_data(ctx, input_csv_path, output_file, conditions):
     except Exception as e:
         logger.error(f"An unexpected error occurred during 'filter-data': {e}", exc_info=True)
         click.secho(f"Error: Could not filter data. Check logs for details.", fg="red", err=True)
+        click.echo(f"Exception: {type(e).__name__}: {e}", err=True)
+        ctx.exit(1)
+
+@populate.command("fetch-abs-data")
+@click.option('--dataflow-id', required=True, type=str, help="ID of the ABS dataflow (e.g., 'ABS_ANNUAL_ERP_ASGS2021').")
+@click.option('--output-file', '-o', type=click.Path(dir_okay=False, writable=True, resolve_path=True), required=True,
+              help="Path to save the fetched data (CSV format).")
+@click.option('--agency-id', default="ABS", show_default=True, type=str, help="Agency ID for the dataflow.")
+@click.option('--series-key', default="all", show_default=True, type=str,
+              help="Series key to filter dimensions (e.g., 'AUS.MALE.15-19'). Use 'all' for all series.")
+@click.option('--start-period', type=str, help="Start period for data (e.g., '2020', '2021-Q1', '2022-06').")
+@click.option('--end-period', type=str, help="End period for data.")
+@click.option('--updated-after', type=str, help="Filter for data updated after a date (YYYY-MM-DD).")
+@click.option('--first-n-observations', type=int, help="Return only the first N observations.")
+@click.option('--last-n-observations', type=int, help="Return only the last N observations.")
+@click.option('--dimension-at-observation', default="AllDimensions", show_default=True, type=str,
+              help="Specifies how dimensions are represented, 'AllDimensions' for flat CSV.")
+@click.option('--detail', default="dataonly", show_default=True, type=str,
+              help="Level of detail: 'dataonly', 'serieskeysonly', 'full'.")
+@click.option('--output-format', '-fmt', type=click.Choice(['csv', 'json'], case_sensitive=False),
+              default='csv', show_default=True, help="Desired output format (csv or json).")
+@click.pass_context
+def fetch_abs_data(ctx, dataflow_id, output_file, agency_id, series_key,
+                   start_period, end_period, updated_after,
+                   first_n_observations, last_n_observations,
+                   dimension_at_observation, detail, output_format):
+    """
+    Fetches data from a specified Australian Bureau of Statistics (ABS) dataflow.
+    """
+    config = ctx.obj['CONFIG']
+    logger.info(f"Executing 'fetch-abs-data' for dataflow '{dataflow_id}'. Output: {output_file}, Format: {output_format}")
+
+    abs_query_params = {}
+    if start_period: abs_query_params['startPeriod'] = start_period
+    if end_period: abs_query_params['endPeriod'] = end_period
+    if updated_after: abs_query_params['updatedAfter'] = updated_after
+    if first_n_observations is not None: abs_query_params['firstNObservations'] = first_n_observations
+    if last_n_observations is not None: abs_query_params['lastNObservations'] = last_n_observations
+    if dimension_at_observation: abs_query_params['dimensionAtObservation'] = dimension_at_observation
+    if detail: abs_query_params['detail'] = detail
+
+    # The 'format' and 'labels' params for CSV are handled by ABSApiClient.get_data based on output_format.
+
+    logger.debug(f"ABS query parameters: {abs_query_params if abs_query_params else 'None'}")
+
+    try:
+        abs_client = ABSApiClient(config=config)
+
+        click.echo(f"Fetching data from ABS dataflow '{dataflow_id}', series key '{series_key}'...")
+        df = abs_client.get_data(
+            dataflow_id=dataflow_id,
+            series_key=series_key,
+            agency_id=agency_id,
+            query_params=abs_query_params,
+            output_format=output_format
+        )
+
+        if not df.empty:
+            if output_format == 'csv':
+                df.to_csv(output_file, index=False)
+                click.secho(f"Successfully fetched {len(df)} rows and saved to '{output_file}' as CSV.", fg="green")
+            elif output_format == 'json':
+                # If get_data returns a DataFrame for JSON (e.g. from a simple list of records)
+                # For now, get_data for JSON might raise NotImplementedError or return a less structured DataFrame.
+                # This part assumes a DataFrame is returned; if raw JSON dict, adjust saving.
+                try:
+                    df.to_json(output_file, orient='records', indent=2)
+                    click.secho(f"Successfully fetched data and saved to '{output_file}' as JSON.", fg="green")
+                except AttributeError: # If df is not a DataFrame (e.g. raw dict from basic JSON parsing)
+                     with open(output_file, 'w') as f:
+                        json.dump(df, f, indent=2) # df is actually json_data here
+                     click.secho(f"Successfully fetched JSON data and saved to '{output_file}'.", fg="green")
+
+        else:
+            click.secho(f"No data returned from dataflow '{dataflow_id}' with the given parameters.", fg="yellow")
+
+    except ABSApiClientError as abs_e:
+        logger.error(f"ABS API Client error: {abs_e}", exc_info=True)
+        click.secho(f"Error fetching data from ABS: {abs_e}", fg="red", err=True)
+        ctx.exit(1)
+    except NotImplementedError as nie: # Specifically for JSON parsing not implemented
+        logger.error(f"Functionality not implemented: {nie}", exc_info=True)
+        click.secho(f"Error: {nie}. Consider using CSV format for now.", fg="red", err=True)
+        ctx.exit(1)
+    except Exception as e:
+        logger.error(f"An unexpected error occurred during 'fetch-abs-data': {e}", exc_info=True)
+        click.secho(f"Error: Could not fetch ABS data. Check logs for details.", fg="red", err=True)
         click.echo(f"Exception: {type(e).__name__}: {e}", err=True)
         ctx.exit(1)
 

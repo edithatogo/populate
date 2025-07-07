@@ -205,4 +205,236 @@ if __name__ == '__main__':
     logger.info("3. Use an API key if the chosen dataset/collection requires one.")
     logger.info("4. Use OData query parameters ($top, $filter, $select) to refine queries and manage data size.")
     logger.info("------------------------------------")
+
+# --- ABS API Client ---
+from urllib.parse import urljoin
+from io import StringIO # For handling CSV string data
+
+class ABSApiClientError(Exception):
+    """Custom exception for ABSApiClient errors."""
+    pass
+
+class ABSApiClient:
+    """
+    Client for interacting with the Australian Bureau of Statistics (ABS) Data API.
+    API User Guide: https://www.abs.gov.au/about/data-services/application-programming-interfaces-apis/data-api-user-guide
+    SDMX-REST Guide: https://github.com/sdmx-twg/sdmx-rest/blob/master/doc/rest.md
+    """
+    ABS_API_BASE_URL = "https://data.api.abs.gov.au/rest/"
+    USER_AGENT = "SyntheticPopulationGenerator/1.0 (Python client)" # Consider making version dynamic
+
+    def __init__(self, config: dict = None):
+        """
+        Initialize the ABSApiClient.
+
+        Args:
+            config (dict, optional): Application configuration. Used for future settings like timeout or proxy.
+        """
+        self.config = config if config is not None else {}
+        self.session = requests.Session()
+        self.session.headers.update({"User-Agent": self.USER_AGENT})
+        # No API key needed for ABS
+        logger.info("ABSApiClient initialized.")
+
+    def _make_request(self,
+                      endpoint_path: str,
+                      params: dict = None,
+                      custom_headers: dict = None,
+                      stream: bool = False,
+                      timeout: int = 30) -> requests.Response:
+        """
+        Internal helper method to make GET requests to the ABS API.
+
+        Args:
+            endpoint_path (str): API endpoint path (e.g., "data/ABS_CENSUS2021_B01/1.AUS.A").
+            params (dict, optional): URL query parameters.
+            custom_headers (dict, optional): Custom request headers to merge with session headers.
+            stream (bool, optional): Whether to stream the response. Defaults to False.
+            timeout (int, optional): Request timeout in seconds. Defaults to 30.
+
+        Returns:
+            requests.Response: The response object.
+
+        Raises:
+            requests.exceptions.HTTPError: For 4xx or 5xx status codes.
+            requests.exceptions.RequestException: For other request issues.
+        """
+        full_url = urljoin(self.ABS_API_BASE_URL, endpoint_path)
+
+        headers = self.session.headers.copy()
+        if custom_headers:
+            headers.update(custom_headers)
+
+        logger.debug(f"Making GET request to {full_url} with params: {params}, headers: {headers}")
+
+        try:
+            response = self.session.get(full_url, params=params, headers=headers, stream=stream, timeout=timeout)
+            response.raise_for_status()
+            logger.debug(f"Request successful. Status: {response.status_code}, Content-Type: {response.headers.get('Content-Type')}")
+            return response
+        except requests.exceptions.HTTPError as he:
+            logger.error(f"HTTP error occurred: {he.response.status_code} - {he.response.reason} for URL: {full_url}")
+            logger.debug(f"Response content (first 500 chars): {he.response.text[:500]}")
+            raise
+        except requests.exceptions.RequestException as re:
+            logger.error(f"Request exception occurred for URL {full_url}: {re}")
+            raise
+
+    def get_data(self,
+                 dataflow_id: str,
+                 series_key: str = "all",
+                 agency_id: str = "ABS",
+                 query_params: dict = None,
+                 output_format: str = "csv") -> pd.DataFrame:
+        """
+        Fetch data for a given dataflow from the ABS API.
+
+        Args:
+            dataflow_id (str): The ID of the dataflow (e.g., "ABS_ANNUAL_ERP_ASGS2021").
+            series_key (str, optional): The SDMX series key for filtering dimensions (e.g., "AUS.M.15-19" or "all").
+                                        Defaults to "all".
+            agency_id (str, optional): The agency ID, used as providerRef in the URL. Defaults to "ABS".
+            query_params (dict, optional): Other URL parameters like startPeriod, endPeriod, detail.
+            output_format (str, optional): Desired output format ("csv" or "json"). Defaults to "csv".
+
+        Returns:
+            pd.DataFrame: A pandas DataFrame containing the fetched data.
+
+        Raises:
+            ValueError: If an unsupported output_format is requested.
+            ABSApiClientError: For issues specific to ABS API interaction or data parsing.
+        """
+        if output_format not in ["csv", "json"]:
+            raise ValueError(f"Unsupported output_format: '{output_format}'. Must be 'csv' or 'json'.")
+
+        endpoint_path = f"data/{dataflow_id}/{series_key}/{agency_id}"
+
+        request_params = query_params.copy() if query_params else {}
+        request_headers = {}
+
+        if output_format == "csv":
+            request_params['format'] = 'csv'
+            request_params.setdefault('labels', 'both')
+            request_params.setdefault('dimensionAtObservation', 'AllDimensions')
+            logger.info(f"Requesting CSV data for dataflow '{dataflow_id}', series '{series_key}'.")
+        elif output_format == "json":
+            request_params['format'] = 'jsondata'
+            logger.info(f"Requesting JSON data for dataflow '{dataflow_id}', series '{series_key}'.")
+
+        try:
+            response = self._make_request(endpoint_path, params=request_params, custom_headers=request_headers, stream=(output_format == "csv"))
+
+            if output_format == "csv":
+                try:
+                    csv_content = StringIO(response.text)
+                    df = pd.read_csv(csv_content)
+                    logger.info(f"Successfully parsed CSV into DataFrame. Shape: {df.shape}")
+                    return df
+                except pd.errors.EmptyDataError:
+                    logger.warning(f"CSV response for {dataflow_id} was empty.")
+                    return pd.DataFrame()
+                except Exception as e:
+                    logger.error(f"Error parsing CSV response for {dataflow_id}: {e}")
+                    logger.debug(f"Problematic CSV content (first 1000 chars):\n{response.text[:1000]}")
+                    raise ABSApiClientError(f"Failed to parse CSV data: {e}") from e
+
+            elif output_format == "json":
+                try:
+                    json_data = response.json()
+                    logger.info(f"Successfully loaded JSON data for {dataflow_id}.")
+                    # Full SDMX-JSON to DataFrame parsing is complex and not implemented here.
+                    logger.warning("SDMX-JSON to DataFrame parsing is not fully implemented. Returning a basic representation.")
+                    # This is a placeholder:
+                    if 'dataSets' in json_data and json_data['dataSets'] and \
+                       'series' in json_data['dataSets'][0] and json_data['dataSets'][0]['series']:
+                        series_data = json_data['dataSets'][0]['series']
+                        records = []
+                        for series_id, series_obj in series_data.items():
+                            if 'observations' in series_obj:
+                                for obs_key, obs_values in series_obj['observations'].items():
+                                    record = dict(zip(series_id.split(':'), obs_key.split(':'))) # Dimensions from keys
+                                    record['value'] = obs_values[0] # Assuming first is value
+                                    # Add other attributes if present obs_values[1:]
+                                    records.append(record)
+                        if records:
+                            return pd.DataFrame(records)
+                    raise NotImplementedError("Parsing this specific SDMX-JSON structure to DataFrame is not yet fully supported.")
+
+                except ValueError as e:
+                    logger.error(f"Error decoding JSON response for {dataflow_id}: {e}")
+                    logger.debug(f"Problematic JSON content (first 1000 chars):\n{response.text[:1000]}")
+                    raise ABSApiClientError(f"Failed to decode JSON data: {e}") from e
+                except NotImplementedError as nie: # Catch our specific non-implementation
+                    raise nie
+                except Exception as e: # Catch other potential parsing errors
+                    logger.error(f"Error processing JSON response for {dataflow_id}: {e}", exc_info=True)
+                    raise ABSApiClientError(f"Failed to process JSON data: {e}") from e
+
+
+        except requests.exceptions.HTTPError as he:
+            if he.response.status_code == 404:
+                msg = f"Data not found (404) for dataflow '{dataflow_id}', series '{series_key}', agency '{agency_id}'. Check identifiers."
+            elif he.response.status_code == 400:
+                msg = f"Bad request (400) for dataflow '{dataflow_id}'. Details: {he.response.text[:200]}"
+            else:
+                msg = f"HTTP error fetching data for '{dataflow_id}': {he.response.status_code} - {he.response.reason}"
+            logger.error(msg)
+            raise ABSApiClientError(msg) from he
+        except requests.exceptions.RequestException as re:
+            msg = f"Request failed for dataflow '{dataflow_id}': {re}"
+            logger.error(msg)
+            raise ABSApiClientError(msg) from re
+        except Exception as e:
+            msg = f"An unexpected error occurred while fetching data for '{dataflow_id}': {e}"
+            logger.error(msg, exc_info=True)
+            raise ABSApiClientError(msg) from e
+
+    def list_dataflows(self, agency_id: str = "ABS", resource_id: str = "all", version: str = "latest", params: dict = None) -> dict:
+        """
+        (Placeholder) Attempts to list available dataflows from the ABS API.
+        Actual implementation depends on ABS supporting a standard SDMX dataflow listing endpoint
+        and parsing the SDMX-JSON StructureMessage.
+        """
+        endpoint_path = f"dataflow/{agency_id}/{resource_id}/{version}"
+        logger.info(f"Attempting to list dataflows from endpoint: {endpoint_path} (guessed SDMX standard).")
+        logger.warning("Full dataflow listing from ABS API via a structured endpoint is not yet confirmed/implemented.")
+        try:
+            # Standard SDMX REST API would expect Accept: application/vnd.sdmx.structure+json
+            # For simplicity, trying with default JSON if ABS API is lenient.
+            response = self._make_request(endpoint_path, params=params, custom_headers={"Accept": "application/json"})
+            return response.json()
+        except Exception as e:
+            logger.error(f"Could not list dataflows using guessed endpoint '{endpoint_path}': {e}")
+            return {
+                "error": "Failed to list dataflows or endpoint not supported as expected.",
+                "details": str(e),
+                "message": "Dataflow discovery for ABS is typically done via their website. This programmatic listing is experimental."
+            }
+
+    def get_dataflow_details(self, dataflow_id: str, agency_id: str = "ABS", version: str = "latest", params: dict = None) -> dict:
+        """
+        (Placeholder) Fetches and attempts to parse the Data Structure Definition (DSD) for a given dataflow.
+        Actual implementation requires parsing complex SDMX DSD structures.
+        """
+        endpoint_path = f"datastructure/{agency_id}/{dataflow_id}/{version}"
+        logger.info(f"Attempting to fetch DSD for dataflow '{dataflow_id}' from endpoint: {endpoint_path}")
+        logger.warning("Full DSD parsing and user-friendly summarization is complex and not yet implemented.")
+
+        effective_params = params.copy() if params else {}
+        # To get associated codelists, usually 'references=codelist' or 'references=all'
+        effective_params.setdefault('references', 'codelist')
+
+        try:
+            # Standard SDMX REST API would expect Accept: application/vnd.sdmx.structure+json
+            response = self._make_request(endpoint_path, params=effective_params, custom_headers={"Accept": "application/json"})
+            # Parsing response.json() (an SDMX StructureMessage for DSD) is highly complex.
+            # For now, just return the raw JSON.
+            return response.json()
+        except Exception as e:
+            logger.error(f"Could not get dataflow details for '{dataflow_id}': {e}")
+            return {
+                "error": f"Failed to get DSD for {dataflow_id}.",
+                "details": str(e),
+                "message": "To understand the structure of this dataflow, please consult the ABS website or use their data browser tools."
+            }
 ```

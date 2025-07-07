@@ -14,6 +14,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 *   The items related to Roadmap V3 development (Logging, Config, CLI, Model Selection, Metadata Handling, Filtering Utility) are now part of `0.1.0-alpha.3`.
 
 ### Added
+*   **Australian Bureau of Statistics (ABS) API Integration:** (Addresses user request for non-API-key data source)
+    *   Implemented `ABSApiClient` in `src/synthetic_population_generator/data_loader.py` for fetching data from the ABS Data API (SDMX compatible).
+        *   Client supports fetching data primarily as CSV (using `dimensionAtObservation=AllDimensions` for flat tables), and basic JSON retrieval.
+        *   Includes error handling for API requests and data parsing.
+        *   Placeholder methods for `list_dataflows` and `get_dataflow_details` are included, with current discovery reliant on user exploration of ABS website.
+    *   Added `populate fetch-abs-data` CLI command to `src/synthetic_population_generator/cli.py`.
+        *   Supports various ABS API query parameters like `dataflow-id`, `series-key`, time periods, etc.
+    *   Added unit tests for `ABSApiClient` (in `tests/test_data_loader.py`) and the `fetch-abs-data` CLI command (in `tests/test_cli.py`).
+    *   Updated documentation (`docs/usage.md`, `docs/api.md`) for the new client and CLI command.
 *   N/A (New changes will go here for the next version)
 
 ### Changed
