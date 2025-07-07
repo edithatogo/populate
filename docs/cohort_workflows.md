@@ -1,0 +1,219 @@
+# Detailed Cohort Synthesis Workflow Example
+
+This document provides a detailed example of how to use the `populate` toolset to generate synthetic populations for different cohorts, each potentially with its own characteristics and constraints. This allows for more nuanced and targeted population synthesis.
+
+**Scenario:**
+
+We want to synthesize a population with two distinct cohorts:
+1.  **Cohort 1 (Young Urban):** Individuals aged 18-39, living in 'Urban' regions. We aim to synthesize their 'Education' level based on urban-specific income constraints.
+2.  **Cohort 2 (Old Rural):** Individuals aged 40-75, living in 'Rural' regions. We aim to synthesize their 'Education' level based on rural-specific income constraints.
+
+**Overall Workflow:**
+
+The general process involves these stages:
+1.  **Prepare Initial Seed Data:** Create or obtain a broad seed dataset that covers the attributes of all potential cohorts. This can be generated using `populate generate-seed` or from an existing microdata source.
+2.  **Filter Seed Data for Each Cohort:** Use `populate filter-data` to create separate seed files tailored to each cohort's defining characteristics.
+3.  **Prepare Constraint Tables:** Obtain or prepare aggregate constraint tables specific to each cohort or the attributes being synthesized for them. These might come from `populate fetch-data` or other sources.
+4.  **Synthesize Each Cohort:** Run `populate synthesize-ipf` for each cohort, using its specific seed data and constraint tables.
+5.  **Combine Synthesized Cohorts:** Use `populate combine-datasets` to merge the individually synthesized cohorts into a single final dataset, optionally adding a source identifier.
+
+---
+
+## Step 0: Mock Data Definitions (Conceptual)
+
+For this example, we'll assume the following data files.
+
+**A. Initial Seed Parameters (`seed_params_general.yaml`):**
+Used if we need to generate a base seed population from scratch.
+
+```yaml
+# seed_params_general.yaml
+num_rows: 20000 # Or as desired
+columns:
+  - name: "PersonID"
+    sdtype: "id"
+    id_details: { type: "integer_sequential", start_value: 1 }
+  - name: "Age"
+    sdtype: "numerical"
+    computer_representation: "Int64"
+    distribution: { type: "uniform", low: 18, high: 75 } # Covers both cohorts' age ranges
+  - name: "Region"
+    sdtype: "categorical"
+    distribution: { type: "categorical_probabilities", categories: ["Urban", "Rural", "Suburban"], probabilities: [0.5, 0.3, 0.2] }
+  - name: "Income_Bracket" # Pre-existing characteristic in the seed
+    sdtype: "categorical"
+    distribution: { type: "categorical_probabilities", categories: ["Low", "Medium", "High"], probabilities: [0.3, 0.5, 0.2] }
+  - name: "Education_Base" # A base education level, will be re-weighted by IPF
+    sdtype: "categorical"
+    distribution: { type: "categorical_probabilities", categories: ["HighSchool", "Bachelors", "Masters", "PhD"], probabilities: [0.4, 0.3, 0.2, 0.1]}
+```
+
+**B. Urban Constraint Table (`constraints_urban_edu_income.csv`):**
+Target counts for `Education_Base` by `Income_Bracket` for the Urban cohort.
+
+```csv
+Education_Base,Income_Bracket,TargetCount
+HighSchool,Low,500
+HighSchool,Medium,300
+HighSchool,High,100
+Bachelors,Low,200
+Bachelors,Medium,600
+Bachelors,High,400
+Masters,Low,50
+Masters,Medium,300
+Masters,High,500
+PhD,Low,10
+PhD,Medium,100
+PhD,High,250
+```
+
+**C. Rural Constraint Table (`constraints_rural_edu_income.csv`):**
+Target counts for `Education_Base` by `Income_Bracket` for the Rural cohort. (Note different counts reflecting different demographics).
+
+```csv
+Education_Base,Income_Bracket,TargetCount
+HighSchool,Low,800
+HighSchool,Medium,600
+HighSchool,High,200
+Bachelors,Low,300
+Bachelors,Medium,400
+Bachelors,High,150
+Masters,Low,30
+Masters,Medium,100
+Masters,High,80
+PhD,Low,5
+PhD,Medium,20
+PhD,High,30
+```
+
+---
+
+## Step 1: Prepare Initial Broad Seed Data
+
+If you don't have a suitable existing microdata file, you can generate one:
+
+```bash
+populate generate-seed --params-file seed_params_general.yaml --output-file initial_seed.csv --num-rows 20000
+```
+This creates `initial_seed.csv` with columns: `PersonID`, `Age`, `Region`, `Income_Bracket`, `Education_Base`.
+
+If you have an existing microdata file, ensure it contains the necessary columns (`Age`, `Region`, `Income_Bracket`, `Education_Base`) for filtering and IPF.
+
+---
+
+## Step 2: Filter Seed Data for Each Cohort
+
+Now, we create cohort-specific seed files from `initial_seed.csv`.
+
+**A. Filter for Cohort 1 (Young Urban: Age 18-39, Region 'Urban'):**
+
+To filter by age range and region, you might need to apply filters sequentially or use a more advanced filtering tool if available. With `populate filter-data`, a sequence could be:
+
+```bash
+# Filter by Age (18-39)
+# This may require two steps if using populate filter-data with single conditions per call for the same field:
+populate filter-data initial_seed.csv -o temp_age_min_filtered_young.csv -c '{"Age": [">=", 18]}'
+populate filter-data temp_age_min_filtered_young.csv -o temp_young_seed.csv -c '{"Age": ["<=", 39]}'
+# Note: If your version of filter-data or another tool supports combined range conditions (e.g., '{"Age": [">=", 18, "<=", 39]}') more directly, adapt as needed.
+
+# Filter the age-filtered data by Region ('Urban')
+populate filter-data temp_young_seed.csv -o seed_young_urban.csv -c '{"Region": "Urban"}'
+```
+This results in `seed_young_urban.csv`.
+
+**B. Filter for Cohort 2 (Old Rural: Age 40-75, Region 'Rural'):**
+
+Similarly:
+```bash
+# Filter by Age (40-75)
+# This may require two steps if using populate filter-data with single conditions per call for the same field:
+populate filter-data initial_seed.csv -o temp_age_min_filtered_old.csv -c '{"Age": [">=", 40]}'
+populate filter-data temp_age_min_filtered_old.csv -o temp_old_seed.csv -c '{"Age": ["<=", 75]}'
+# Note: If your version of filter-data or another tool supports combined range conditions more directly, adapt as needed.
+
+# Filter the age-filtered data by Region ('Rural')
+populate filter-data temp_old_seed.csv -o seed_old_rural.csv -c '{"Region": "Rural"}'
+```
+This results in `seed_old_rural.csv`.
+
+*(Cleanup: You might want to remove temporary files like `temp_young_seed.csv`, `temp_old_seed.csv`, `temp_age_min_filtered_young.csv`, and `temp_age_min_filtered_old.csv` after this step.)*
+
+---
+
+## Step 3: Prepare Constraint Tables
+
+Ensure your constraint tables (`constraints_urban_edu_income.csv` and `constraints_rural_edu_income.csv` as defined in Step 0) are available. If these need to be fetched from an API like StatsNZ, you would use `populate fetch-data` at this stage. For instance:
+
+```bash
+# Hypothetical command for fetching urban constraints
+# populate fetch-data UrbanEduIncomeCollection -o constraints_urban_edu_income.csv --odata-filter "Year eq 2023" --api-key "YOUR_KEY"
+
+# Hypothetical command for fetching rural constraints
+# populate fetch-data RuralEduIncomeCollection -o constraints_rural_edu_income.csv --odata-filter "Year eq 2023" --api-key "YOUR_KEY"
+```
+For this example, we assume these CSVs are already prepared as described.
+
+---
+
+## Step 4: Synthesize Each Cohort using IPF
+
+Now we run IPF for each cohort.
+
+**A. Synthesize Cohort 1 (Young Urban):**
+We want to generate, for example, 5,000 individuals for this cohort.
+
+```bash
+populate synthesize-ipf \
+  --seed-csv seed_young_urban.csv \
+  --constraint-csv constraints_urban_edu_income.csv \
+  --constraint-keys "Education_Base,Income_Bracket" \
+  --constraint-values "TargetCount" \
+  -o synth_young_urban.csv \
+  -n 5000 \
+  --max-iterations 150 \
+  --tolerance 1e-4
+```
+This creates `synth_young_urban.csv`. The `Education_Base` column in this output will now be distributed according to the `constraints_urban_edu_income.csv` for the individuals in the `seed_young_urban.csv` (who are already filtered by age and region).
+
+**B. Synthesize Cohort 2 (Old Rural):**
+We want to generate, for example, 3,000 individuals for this cohort.
+
+```bash
+populate synthesize-ipf \
+  --seed-csv seed_old_rural.csv \
+  --constraint-csv constraints_rural_edu_income.csv \
+  --constraint-keys "Education_Base,Income_Bracket" \
+  --constraint-values "TargetCount" \
+  -o synth_old_rural.csv \
+  -n 3000 \
+  --max-iterations 150 \
+  --tolerance 1e-4
+```
+This creates `synth_old_rural.csv`, with `Education_Base` distribution reflecting rural constraints.
+
+---
+
+## Step 5: Combine Synthesized Cohorts
+
+Finally, merge the two synthesized cohort datasets into a single file.
+
+```bash
+populate combine-datasets \
+  --input-file synth_young_urban.csv \
+  --input-file synth_old_rural.csv \
+  -o final_synthetic_population.csv \
+  --add-source-column "CohortID"
+```
+This produces `final_synthetic_population.csv` containing 8,000 individuals (5000 from Young/Urban, 3000 from Old/Rural). The `CohortID` column will indicate which cohort each record originated from (e.g., '0' for the first input file, '1' for the second). You can then rename these values if needed using other data manipulation tools.
+
+---
+
+## Conclusion
+
+This workflow demonstrates how to:
+*   Prepare distinct seed datasets for different cohorts using filtering.
+*   Apply cohort-specific constraints during IPF synthesis.
+*   Combine the results into a comprehensive synthetic population.
+
+By adapting the filtering criteria, constraint tables, and IPF parameters, you can model various complex population structures and simulate different scenarios for your research or microsimulation needs.
+Remember to manage temporary files and adjust paths and parameters according to your specific project setup.

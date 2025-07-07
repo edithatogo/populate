@@ -1,0 +1,15 @@
+# Core dependencies
+pandas>=1.5.0,<3.0.0
+requests>=2.25.0,<3.0.0
+sdv>=1.0.0,<2.0.0  # Check latest stable SDV version
+
+# For SDV, specific synthesizers might have additional dependencies.
+# e.g., for some deep learning models:
+# tensorflow>=2.0.0
+# torch>=1.8.0
+
+# Configuration
+PyYAML>=5.0,<7.0.0
+
+# CLI
+click>=8.0,<9.0

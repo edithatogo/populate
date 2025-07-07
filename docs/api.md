@@ -1,0 +1,350 @@
+# API Reference
+
+This section provides detailed documentation for the modules, classes, and functions in the `synthetic-population-generator` project.
+
+## `src.synthetic_population_generator.data_loader`
+
+This module is responsible for fetching and loading data from the Statistics NZ (StatsNZ) OData API.
+
+### Class `StatsNZAPIClient`
+
+```python
+StatsNZAPIClient(api_key: str = None, session: requests.Session = None, config: dict = None)
+```
+
+Client to interact with the StatsNZ OData API (`https://api.stats.govt.nz/opendata/v1`).
+
+The API key can be provided directly or loaded from the `config` dictionary.
+If an `api_key` is provided directly, it takes precedence over the one in `config`.
+
+**Parameters:**
+
+*   `api_key` (str, optional): The API key (Ocp-Apim-Subscription-Key) for authenticated access.
+                                 StatsNZ may require this for certain datasets. Check their documentation.
+                                 Defaults to `None`.
+*   `session` (requests.Session, optional): A `requests.Session` object to use for making HTTP requests.
+                                             If `None`, a new session will be created. Defaults to `None`.
+*   `config` (dict, optional): A configuration dictionary, typically loaded from `config.yaml` via
+                               `utils.load_config()`. Expected to have a structure like:
+                               `{'statsnz_api': {'api_key': 'YOUR_KEY'}}`. If provided, the API key
+                               from this config will be used if `api_key` parameter is not set.
+                               Defaults to `None`.
+
+**Attributes:**
+
+*   `STATS_NZ_ODATA_API_BASE_URL` (str): The base URL for the StatsNZ OData API.
+*   `headers` (dict): HTTP headers used for requests, including the API key if provided.
+*   `session` (requests.Session): The session object used for requests.
+
+**Methods:**
+
+*   `list_collections() -> list`
+    *   Attempts to list available collections (datasets) from the OData service root URL.
+    *   **Note:** The reliability of this method depends on the OData service's implementation at its root. For a definitive list of queryable collections (EntitySets), inspecting the `$metadata` document (`<base_url>/$metadata`) is recommended.
+    *   **Returns:** `list` of dictionaries, where each dictionary might represent a collection (e.g., containing `name`, `kind`, `url`). Returns an empty list if unsuccessful or the format is not as expected.
+    *   **Raises:** `requests.exceptions.HTTPError` if the API request fails; `ValueError` if JSON decoding fails.
+
+*   `get_data_from_collection(collection_name: str, odata_query_params: dict = None) -> pd.DataFrame`
+    *   Fetches data from a specific OData collection (EntitySet). Handles OData pagination using `@odata.nextLink`.
+    *   **Parameters:**
+        *   `collection_name` (str): The name of the OData collection (e.g., "DPEEstimatesAndProjections"). This **must** be a valid name found from the service's `$metadata` document.
+        *   `odata_query_params` (dict, optional): OData query parameters such as `$filter`, `$select`, `$top`, `$skip`, `$orderby`. Example: `{"$top": "10", "$filter": "Year eq 2023"}`. It is highly recommended to use `$top` and/or `$filter` for large datasets to avoid fetching excessive amounts of data.
+    *   **Returns:** `pd.DataFrame` containing the data from the collection. Returns an empty DataFrame if no data is found matching the query or if the collection is empty.
+    *   **Raises:**
+        *   `ValueError`: If `collection_name` is not provided, or if the OData response format is unexpected (e.g., 'value' field is not a list).
+        *   `requests.exceptions.HTTPError`: If an API request fails (e.g., 404 if collection not found, 401/403 for auth issues, 500 for server errors).
+
+---
+
+## `src.synthetic_population_generator.population_generator`
+
+This module handles the generation of synthetic populations using the SDV (Synthetic Data Vault) library.
+
+### Class `PopulationSynthesizer`
+
+```python
+PopulationSynthesizer(metadata_dict: dict = None, model_name: str = 'FAST_ML', model_kwargs: dict = None)
+```
+
+A wrapper around SDV to fit models and generate synthetic data.
+Allows selection from supported SDV single-table synthesizers.
+
+**Supported Models (`model_name`):**
+*   `'FAST_ML'` (default): Uses `sdv.lite.SingleTablePreset`. Good for quick results.
+*   `'GaussianCopula'`: Uses `sdv.single_table.GaussianCopulaSynthesizer`.
+*   `'CTGAN'`: Uses `sdv.single_table.ctgan.CTGANSynthesizer`. GAN-based model.
+*   `'TVAE'`: Uses `sdv.single_table.tvhae.TVAESynthesizer`. VAE-based model.
+
+**Parameters:**
+
+*   `metadata_dict` (dict, optional): An SDV metadata dictionary. If provided, it's loaded during
+                                     initialization. If `None`, metadata will be auto-detected from data
+                                     during the `fit()` operation.
+*   `model_name` (str, optional): The name of the SDV model to use. Defaults to `'FAST_ML'`.
+                                  See "Supported Models" above.
+*   `model_kwargs` (dict, optional): Additional keyword arguments to pass to the constructor
+                                     of the chosen SDV model (e.g., `{'epochs': 500}` for CTGAN).
+
+**Attributes:**
+
+*   `model`: The fitted SDV model object (e.g., an instance of `SingleTablePreset`). `None` until `fit()` is successfully called.
+*   `metadata` (sdv.metadata.SingleTableMetadata): The metadata object associated with the data and model.
+
+**Methods:**
+
+*   `fit(data: pd.DataFrame, metadata_dict: dict = None)`
+    *   Fits an SDV model to the provided `data`.
+    *   Metadata handling priority:
+        1.  If `metadata_dict` is provided directly to this `fit()` method, it will be used.
+        2.  Else, if `metadata_dict` was provided to the `PopulationSynthesizer` during its `__init__` (and thus `self.metadata` has columns), that `self.metadata` will be used.
+        3.  Else (no metadata provided at `__init__` or `fit`), metadata will be auto-detected from the input `data` using `SingleTableMetadata.detect_from_dataframe()`.
+    *   The `self.metadata` attribute of the synthesizer instance is updated to reflect the metadata that was actually used for fitting (whether provided or auto-detected).
+    *   **Parameters:**
+        *   `data` (pd.DataFrame): The input Pandas DataFrame to fit the model on. Must not be empty.
+        *   `metadata_dict` (dict, optional): An SDV metadata dictionary. If provided here, it takes precedence over any metadata set during `__init__`. If `None`, the synthesizer will use metadata from `__init__` or auto-detect.
+    *   **Raises:** `ValueError` if input `data` is empty.
+
+*   `sample(num_rows: int) -> pd.DataFrame`
+    *   Generates synthetic samples from the fitted model.
+    *   **Parameters:**
+        *   `num_rows` (int): The number of synthetic rows (records) to generate.
+    *   **Returns:** `pd.DataFrame` containing the synthetic population.
+    *   **Raises:** `RuntimeError` if the model has not been fitted yet (i.e., `fit()` has not been called or failed).
+
+*   `get_metadata() -> dict`
+    *   Returns the metadata that was used or detected during the most recent successful `fit()` process.
+    *   **Returns:** `dict` representing the SDV `SingleTableMetadata` in dictionary format.
+
+---
+
+## `src.synthetic_population_generator.utils`
+
+This module contains utility functions for the project, such as logging setup,
+configuration loading, and data filtering.
+
+### Function `setup_logging`
+
+```python
+setup_logging(log_level_str: str = "INFO", default_level=logging.INFO)
+```
+
+Sets up basic application-wide logging to standard output. Clears existing root handlers before configuring.
+
+**Parameters:**
+
+*   `log_level_str` (str, optional): The desired logging level as a string (e.g., "DEBUG", "INFO", "WARNING").
+                                       Defaults to "INFO". Case-insensitive.
+*   `default_level` (int, optional): The `logging` module level (e.g., `logging.INFO`) to use if `log_level_str` is invalid.
+                                       Defaults to `logging.INFO`.
+
+### Function `load_config`
+
+```python
+load_config(config_path: str = "config.yaml") -> dict
+```
+
+Loads configuration from a YAML file. If the file is not found, is empty, or contains errors,
+it logs a warning/error and returns a default configuration dictionary.
+
+The default configuration structure is:
+```python
+{
+    "statsnz_api": {"api_key": None},
+    "logging": {"level": "INFO"}
+}
+```
+
+**Parameters:**
+
+*   `config_path` (str, optional): Path to the YAML configuration file. Defaults to `"config.yaml"` in the current working directory.
+*   **Returns:** `dict` containing the loaded configuration, or the default configuration in case of errors.
+
+### Function `filter_dataframe`
+
+```python
+filter_dataframe(df: pd.DataFrame, conditions: dict) -> pd.DataFrame
+```
+
+Filters a Pandas DataFrame based on a dictionary of conditions.
+
+**Args:**
+*   `df` (pd.DataFrame): The DataFrame to filter.
+*   `conditions` (dict): A dictionary where keys are column names and values define the filter.
+    Supported condition formats for values:
+    *   Exact match: `"exact_value"`  (e.g., `{"country": "NZ"}`)
+    *   List of exact matches (OR logic): `["value1", "value2"]` (e.g., `{"region": ["Auckland", "Wellington"]}`)
+    *   Comparison: `[operator_string, value]` (e.g., `{"age": [">", 18], "income": ["<=", 50000]}`)
+        Supported operators: `">", "<", ">=", "<=", "==", "!="`.
+
+**Returns:**
+*   `pd.DataFrame`: The filtered DataFrame.
+
+**Raises:**
+*   `ValueError`: If a column in conditions is not in the DataFrame or an invalid operator is used (though operator validation is currently basic).
+*   `TypeError`: If `df` is not a DataFrame or `conditions` is not a dictionary. Pandas may also raise `TypeError` for incompatible data type comparisons.
+
+---
+## `src.synthetic_population_generator.ipf_synthesizer`
+
+This module provides tools for generating synthetic populations using Iterative Proportional Fitting (IPF).
+
+### Class `IPFSynthesizer`
+
+```python
+IPFSynthesizer(
+    seed_df: pd.DataFrame,
+    constraint_dfs: list[pd.DataFrame],
+    constraint_keys: list[list[str]],
+    constraint_value_cols: list[str],
+    max_iterations: int = 100,
+    tolerance: float = 1e-4,
+    total_population_target: float = None
+)
+```
+
+Performs Iterative Proportional Fitting to adjust weights in a seed microdata sample
+to match aggregate constraint totals.
+
+**Parameters:**
+
+*   `seed_df` (pd.DataFrame): A DataFrame containing the seed microdata. Each row is an individual
+                               or household, and columns represent their attributes. Must contain
+                               columns specified in `constraint_keys`.
+*   `constraint_dfs` (list[pd.DataFrame]): A list of DataFrames. Each DataFrame represents an
+                                          aggregate constraint table (e.g., population counts by
+                                          age group and sex).
+*   `constraint_keys` (list[list[str]]): A list of lists of column names. Each inner list
+                                         corresponds to a DataFrame in `constraint_dfs`. These are the
+                                         names of columns in `seed_df` that define the dimensions
+                                         of that constraint. For example, if `constraint_dfs[0]`
+                                         is for age by sex, and `seed_df` has columns 'age_category'
+                                         and 'gender', then `constraint_keys[0]` would be
+                                         `['age_category', 'gender']`. The columns in the
+                                         corresponding `constraint_dfs[i]` must also contain these
+                                         key column names.
+*   `constraint_value_cols` (list[str]): A list of strings. Each string is the name of the
+                                        column in the corresponding `constraint_dfs[i]` DataFrame
+                                        that holds the target count or total for that marginal.
+*   `max_iterations` (int, optional): The maximum number of iterations for the IPF algorithm.
+                                     Defaults to `100`.
+*   `tolerance` (float, optional): The convergence tolerance. The IPF process stops if the
+                                  maximum sum of absolute differences between current weighted
+                                  marginals and target marginals (across all constraints)
+                                  falls below this value. Defaults to `1e-4`.
+*   `total_population_target` (float, optional): If provided, the final calculated weights will be
+                                               scaled so that their sum equals this target. If `None`,
+                                               the weights will sum to the total of the first
+                                               constraint table. Defaults to `None`.
+*   `config` (dict, optional): A configuration dictionary, typically from `config.yaml`.
+                                 If provided, `max_iterations` and `tolerance` can be sourced
+                                 from `config['ipf_synthesizer']` if not given as direct arguments.
+                                 Direct arguments take precedence. Defaults to `None`.
+
+
+**Attributes:**
+
+*   `weights` (pd.Series): A Pandas Series containing the calculated IPF weights, aligned with the
+                           index of the input `seed_df`. Available after `fit()` is called.
+*   `converged_` (bool): `True` if the IPF process converged within `max_iterations`, `False` otherwise.
+*   `iterations_done_` (int): The number of iterations performed during the last `fit()` call.
+
+**Methods:**
+
+*   `fit()`
+    *   Performs the Iterative Proportional Fitting procedure. This method modifies the
+        `self.weights` attribute in place. It logs information about the fitting process,
+        including convergence status.
+    *   **Raises:** `ValueError` for invalid inputs (e.g., empty seed/constraints, mismatched column names).
+
+*   `sample(num_rows: int) -> pd.DataFrame`
+    *   Samples `num_rows` from the original `seed_df` with replacement, using the calculated
+        `self.weights` as sampling probabilities.
+    *   **Parameters:**
+        *   `num_rows` (int): The number of synthetic records to generate.
+    *   **Returns:** `pd.DataFrame` containing the synthetic population.
+    *   **Raises:** `RuntimeError` if `fit()` has not been called successfully or if weights sum to zero.
+
+---
+## `src.synthetic_population_generator.comparison`
+
+This module provides functions to compare columns between two DataFrames,
+calculating and returning key statistical metrics for evaluation.
+
+### Function `get_numerical_metrics`
+
+```python
+get_numerical_metrics(series: pd.Series) -> Dict[str, Any]
+```
+
+Calculates summary statistics for a numerical pandas Series.
+
+**Parameters:**
+*   `series` (pd.Series): The input numerical series.
+
+**Returns:**
+*   `Dict[str, Any]`: A dictionary containing the following metrics:
+    *   `count` (int): Number of non-null values.
+    *   `mean` (float): Mean of the series.
+    *   `std` (float): Standard deviation of the series.
+    *   `median` (float): Median of the series.
+    *   `min` (float): Minimum value in the series.
+    *   `max` (float): Maximum value in the series.
+    *   `null_count` (int): Number of null values.
+    *   `null_percentage` (float): Percentage of null values (0-100).
+    Returns `{'error': 'message'}` if the series is not numerical or an issue occurs.
+    For all-null or empty series, relevant stats will be `NaN`.
+
+### Function `get_categorical_metrics`
+
+```python
+get_categorical_metrics(series: pd.Series) -> Dict[str, Any]
+```
+
+Calculates summary statistics for a categorical (or object/string) pandas Series.
+
+**Parameters:**
+*   `series` (pd.Series): The input categorical-like series.
+
+**Returns:**
+*   `Dict[str, Any]`: A dictionary containing the following metrics:
+    *   `unique_count` (int): Number of unique non-null values.
+    *   `mode` (Any): The most frequent value. If multiple modes, returns the first one. "N/A" if all nulls/empty.
+    *   `mode_frequency` (int): Frequency of the mode.
+    *   `mode_percentage` (float): Percentage of the mode frequency relative to non-null count (0-100). `NaN` if no non-nulls.
+    *   `null_count` (int): Number of null values.
+    *   `null_percentage` (float): Percentage of null values (0-100).
+    Returns `{'error': 'message'}` if the series type is not suitable or an issue occurs.
+
+### Function `compare_columns`
+
+```python
+compare_columns(df1: pd.DataFrame, df2: pd.DataFrame, columns: List[str]) -> Dict[str, Dict[str, Any]]
+```
+
+Compares specified columns between two DataFrames and returns a dictionary of metrics.
+
+**Parameters:**
+*   `df1` (pd.DataFrame): The first DataFrame.
+*   `df2` (pd.DataFrame): The second DataFrame.
+*   `columns` (List[str]): A list of column names to compare.
+
+**Returns:**
+*   `Dict[str, Dict[str, Any]]`: A nested dictionary structured as follows:
+    ```
+    {
+        'column_name': {
+            'type': 'numerical' | 'categorical' | 'mixed_types' | 'only_in_df1' | 'only_in_df2' | 'not_found',
+            'df1_metrics': { ...metrics from get_numerical/categorical_metrics or {'error': ...} ... },
+            'df2_metrics': { ...metrics from get_numerical/categorical_metrics or {'error': ...} ... }
+        },
+        ...
+    }
+    ```
+    The `type` key indicates the determined type for comparison or the status of the column's presence.
+    `df1_metrics` and `df2_metrics` contain the statistical summaries for the column from each DataFrame,
+    or an error message if the column is missing, not comparable, or an error occurred during metric calculation.
+
+---
+
+*This API reference will be updated as the project evolves and new features are added.*
+```

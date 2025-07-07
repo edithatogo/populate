@@ -1,0 +1,527 @@
+# Usage Guide
+
+This guide explains how to install and use the Synthetic Population Generator.
+
+## Configuration (Optional but Recommended)
+
+Before running the tool, you can create a `config.yaml` file in the root of the project to store settings like your StatsNZ API key and default logging level. Copy `config.yaml.example` to `config.yaml` and modify it:
+
+```yaml
+# config.yaml
+statsnz_api:
+  api_key: "YOUR_STATS_NZ_API_KEY_HERE" # Or null if not needed
+
+logging:
+  level: "INFO" # DEBUG, INFO, WARNING, ERROR, CRITICAL
+
+# Optional defaults for IPF Synthesizer
+ipf_synthesizer:
+  max_iterations: 150
+  tolerance: 0.0001
+  # total_population_target: null # or a specific number
+```
+
+*   `statsnz_api:api_key`: Used by `StatsNZAPIClient` if not overridden by direct parameter or CLI option.
+*   `logging:level`: Sets the application-wide logging verbosity. Can be overridden by the `--log-level` CLI option.
+*   `ipf_synthesizer`: Provides default values for `max_iterations` and `tolerance` for the `IPFSynthesizer` and the `populate synthesize-ipf` command. These can be overridden by direct parameters to the class or options to the CLI command.
+*   Ensure `config.yaml` is in your `.gitignore` if it contains sensitive keys.
+
+## Installation
+
+### Prerequisites
+
+*   Python 3.8+
+*   pip (Python package installer)
+*   Git
+
+### Steps
+
+1.  **Clone the repository:**
+    ```bash
+    git clone https://github.com/your-username/synthetic-population-generator.git # Replace with your actual repository URL
+    cd synthetic-population-generator
+    ```
+
+2.  **Create and activate a virtual environment (recommended):**
+    ```bash
+    python -m venv venv
+    source venv/bin/activate  # On Windows: venv\Scripts\activate
+    ```
+
+3.  **Install dependencies:**
+    ```bash
+    pip install -r requirements.txt
+    ```
+    For development, also install development dependencies:
+    ```bash
+    pip install -r requirements-dev.txt
+    ```
+
+## Basic Workflow
+
+The tool can be used as a Python library or via its Command Line Interface (CLI).
+
+### Using as a Python Library
+
+The core functionality involves two main steps:
+1.  **Loading data:** Fetching data from the Statistics NZ OData API.
+2.  **Generating a synthetic population:** Using the fetched data to train an SDV model and sample synthetic data.
+
+---
+
+#### Step 1: Load Data from Statistics NZ OData API
+
+The `StatsNZAPIClient` in `src.synthetic_population_generator.data_loader` is used to interact with the StatsNZ OData API (`https://api.stats.govt.nz/opendata/v1`).
+
+**Important Considerations:**
+
+*   **API Key:** Some datasets on the StatsNZ OData API might require an API key (`Ocp-Apim-Subscription-Key`). You'll need to obtain this from StatsNZ if necessary.
+*   **Collection Name:** You must identify the correct **collection name** (EntitySet name) for the dataset you want to query. This information can typically be found by:
+    *   Exploring the StatsNZ data portal (Tatauranga Aotearoa).
+    *   Inspecting the OData service's metadata document, usually available at `https://api.stats.govt.nz/opendata/v1/$metadata`.
+*   **OData Query Parameters:** For large datasets, it's crucial to use OData query parameters like `$top` (to limit records), `$filter` (to specify conditions), and `$select` (to choose specific columns) to manage the amount of data retrieved.
+
+```python
+# In your script:
+from src.synthetic_population_generator.data_loader import StatsNZAPIClient
+from src.synthetic_population_generator.utils import setup_logging, load_config # Import load_config
+import logging
+import pandas as pd
+
+# Load configuration (optional, but good practice)
+config = load_config() # Looks for config.yaml by default
+
+# Setup logging based on config or defaults
+log_level_str = config.get("logging", {}).get("level", "INFO")
+setup_logging(log_level_str=log_level_str) # Pass the string from config
+
+logger = logging.getLogger(__name__)
+
+# Initialize the client. It will use api_key from config if not given directly.
+# nz_client = StatsNZAPIClient(api_key="DIRECT_KEY_IF_NEEDED_OVERRIDES_CONFIG", config=config)
+nz_client = StatsNZAPIClient(config=config)
+
+logger.info(f"Client initialized. API key in use: {'Yes' if nz_client.api_key else 'No'}")
+
+# --- Discovering Collection Names (Conceptual) ---
+# The client has a `list_collections()` method, but its success depends on the API's root endpoint structure.
+# It's generally more reliable to find collection names from the $metadata document.
+# try:
+#     logger.info("Attempting to list available collections from API root...")
+#     collections = nz_client.list_collections()
+#     if collections:
+#         logger.info("Found collections/entities:")
+#         for coll in collections:
+#             logger.info(f"  Name: {coll.get('name')}, URL: {coll.get('url')}")
+#     else:
+#         logger.info(f"No collections listed at root. Check $metadata: {nz_client.STATS_NZ_ODATA_API_BASE_URL}/$metadata")
+# except Exception as e:
+#     logger.error(f"Error listing collections: {e}")
+# -------------------------------------------------
+
+# --- Fetching Data from a Specific Collection ---
+# !!! REPLACE "DPEEstimatesAndProjections" with a valid collection name found from $metadata !!!
+COLLECTION_NAME = "DPEEstimatesAndProjections" # Example: Demographic Projection Estimates
+
+# Define OData query parameters (highly recommended)
+odata_params = {
+    "$top": "50",                               # Get the first 50 records for this example
+    # "$filter": "Year eq 2022 and Sex eq 'Total'", # Example: Filter by year and sex
+    # "$select": "Year,Age,PopulationCount,Region"  # Example: Select specific columns
+}
+
+logger.info(f"Attempting to fetch data from collection: '{COLLECTION_NAME}' with params: {odata_params}")
+try:
+    real_data_df = nz_client.get_data_from_collection(
+        collection_name=COLLECTION_NAME,
+        odata_query_params=odata_params
+    )
+    if not real_data_df.empty:
+        logger.info(f"Successfully fetched {len(real_data_df)} rows from '{COLLECTION_NAME}'.")
+        print("\nSample of fetched data:")
+        print(real_data_df.head())
+    else:
+        logger.warning(f"No data returned from '{COLLECTION_NAME}'. "
+                       "Check collection name, parameters, and if an API key is needed.")
+except requests.exceptions.HTTPError as he:
+    logger.error(f"HTTP Error fetching data: {he.response.status_code} - {he.response.text[:200]}")
+except Exception as e:
+    logger.error(f"An unexpected error occurred: {e}", exc_info=True)
+
+# If data fetching failed or returned empty, create a placeholder for subsequent steps
+if 'real_data_df' not in locals() or real_data_df.empty:
+    logger.warning("Using placeholder data for demonstration as data fetching was not successful.")
+    real_data_df = pd.DataFrame({
+        'age': [25, 30, 22, 45, 33, 50, 28, 35, 40, 29],
+        'income': [50000, 60000, 45000, 90000, 75000, 120000, 55000, 80000, 100000, 62000],
+        'education_level': ['Bachelors', 'Masters', 'High School', 'PhD', 'Bachelors', 'Masters', 'Bachelors', 'PhD', 'Masters', 'Bachelors']
+    })
+    logger.info("\nUsing sample placeholder data:")
+    logger.info(f"Placeholder Data Head:\n{real_data_df.head()}")
+
+```
+
+---
+
+#### Step 2: Generate Synthetic Population
+
+Once you have your data in a Pandas DataFrame (from StatsNZ or another source), use the `PopulationSynthesizer` from `src.synthetic_population_generator.population_generator`.
+
+```python
+# Assuming real_data_df is loaded as shown above
+from src.synthetic_population_generator.population_generator import PopulationSynthesizer
+
+if real_data_df.empty:
+    logger.error("Input data (real_data_df) is empty. Cannot proceed with synthesis.")
+else:
+    logger.info("\n--- Synthetic Population Generation ---")
+    # Initialize the synthesizer, optionally specifying the model
+    # synthesizer = PopulationSynthesizer(model_name='GaussianCopula')
+    synthesizer = PopulationSynthesizer(model_name='FAST_ML') # Default, or choose another
+
+    # Fit the model to your data.
+    # SDV will attempt to auto-detect metadata if not provided during __init__ or to fit().
+    # You can also provide explicit metadata if needed (see docs/api.md and SDV documentation).
+    try:
+        logger.info("Fitting the SDV model to the fetched data...")
+        synthesizer.fit(real_data_df) # Auto-detects metadata
+        logger.info("SDV model fitting complete.")
+        logger.debug(f"Detected/used metadata: {synthesizer.get_metadata()}")
+
+        # Generate a synthetic population of a desired size
+        num_synthetic_rows = 100 # Generate 100 synthetic individuals
+        logger.info(f"Generating {num_synthetic_rows} synthetic individuals...")
+        synthetic_df = synthesizer.sample(num_rows=num_synthetic_rows)
+
+        logger.info("Synthetic population generated successfully:")
+        logger.info(f"Generated Synthetic Data Head:\n{synthetic_df.head()}") # Changed from print to logger
+        # print(f"\nGenerated {len(synthetic_df)} synthetic rows with {len(synthetic_df.columns)} columns.")
+
+        # Optional: Save the synthetic data
+        # synthetic_df.to_csv("synthetic_population_output.csv", index=False)
+        # logger.info("Synthetic data saved to synthetic_population_output.csv")
+
+    except ValueError as ve:
+        logger.error(f"ValueError during synthesis: {ve}")
+    except RuntimeError as re:
+        logger.error(f"RuntimeError during synthesis: {re}")
+    except Exception as e:
+        logger.error(f"An unexpected error occurred during synthesis: {e}", exc_info=True)
+```
+
+---
+### Using the Command Line Interface (CLI)
+
+The `populate` CLI provides commands for common operations. Ensure you have installed the package (e.g., `pip install .` from the project root, or `pip install synthetic-population-generator` if published).
+
+**Global Options:**
+*   `--config-file FILEPATH`: Path to your `config.yaml`. Default: `config.yaml`.
+*   `--log-level LEVEL`: Overrides log level from config. Options: `DEBUG, INFO, WARNING, ERROR, CRITICAL`.
+*   `-h, --help`: Show help message.
+*   `--version`: Show package version.
+
+**Commands:**
+
+1.  **`list-collections`**: Lists available data collections from the StatsNZ OData API root.
+    ```bash
+    populate list-collections
+    populate list-collections --api-key "YOUR_API_KEY"
+    ```
+    *Note: This provides a speculative list. Always check the `$metadata` document of the service for definitive collection names.*
+
+2.  **`fetch-data`**: Fetches data from a specified StatsNZ OData collection.
+    ```bash
+    populate fetch-data <COLLECTION_NAME> -o <output_file.csv> [OPTIONS]
+    ```
+    *   **Example:**
+        ```bash
+        populate fetch-data DPEEstimatesAndProjections -o data/estimates.csv --odata-top 500 --odata-filter "Year eq 2023"
+        ```
+    *   **Key Options:**
+        *   `<COLLECTION_NAME>`: (Required) Name of the OData collection.
+        *   `-o, --output-file FILEPATH`: (Required) Path to save the CSV.
+        *   `--odata-filter "QUERY"`: Filter data (e.g., `"Year eq 2023 and Sex eq 'Female'"`).
+        *   `--odata-select "COLUMNS"`: Select specific columns (e.g., `"Year,Age,Value"`).
+        *   `--odata-top N`: Fetch only the top N records.
+        *   `--api-key KEY_STRING`: API key, overrides config.
+
+3.  **`synthesize`**: Generates a synthetic population from an input CSV file.
+    ```bash
+    populate synthesize <input_file.csv> -o <synthetic_output.csv> -n <num_rows> [OPTIONS]
+    ```
+    *   **Example:**
+        ```bash
+        populate synthesize data/estimates.csv -o data/synthetic_estimates.csv -n 1000
+        populate synthesize data/estimates.csv -o data/synth_meta.csv -n 500 --metadata-path config/my_metadata.json
+        ```
+    *   **Key Options:**
+        *   `<INPUT_CSV_PATH>`: (Required) Path to the real data CSV.
+        *   `-o, --output-file FILEPATH`: (Required) Path to save the synthetic CSV.
+        *   `-n, --num-rows N`: (Required) Number of synthetic rows to generate.
+        *   `--metadata-path METADATA_JSON_PATH`: Path to an SDV metadata JSON file. If not given, metadata is auto-detected.
+        *   `-m, --model-name MODEL`: Name of the SDV model to use (e.g., `FAST_ML`, `GaussianCopula`, `CTGAN`, `TVAE`). Default: `FAST_ML`.
+
+4.  **`filter-data`**: Filters rows from an input CSV based on JSON conditions. Useful for preparing cohort-specific seed data or constraints.
+    ```bash
+    populate filter-data <INPUT_CSV> -o <OUTPUT_CSV> -c <CONDITIONS_JSON_STRING>
+    ```
+    *   **Example:**
+        ```bash
+        populate filter-data full_seed_data.csv -o cohort_A_seed.csv -c '{"age_group": ["<", "50"], "region_code": "REG12"}'
+        ```
+    *   **Key Options:** (See `populate filter-data -h` for full list)
+        *   `<INPUT_CSV>`
+        *   `-o, --output-file OUTPUT_CSV`
+        *   `-c, --conditions CONDITIONS_JSON_STRING` (Refer to API docs for `utils.filter_dataframe` for condition format)
+
+5.  **`synthesize-ipf`**: Generates a synthetic population using Iterative Proportional Fitting.
+    ```bash
+    populate synthesize-ipf --seed <seed.csv> -cc <constraint1.csv> -ck <keys1> -cv <val1> \
+                            [-cc <constraint2.csv> -ck <keys2> -cv <val2> ...] \
+                            -o <output_pop.csv> -n <num_rows> [IPF_OPTIONS]
+    ```
+    *   **Example (Two Constraints):**
+        ```bash
+        populate synthesize-ipf --seed seed_microdata.csv \
+          --constraint-csv age_sex_marginals.csv --constraint-keys "age_group,sex" --constraint-values "count" \
+          --constraint-csv region_income_marginals.csv --constraint-keys "region,income_band" --constraint-values "population" \
+          -o ipf_synthetic_pop.csv -n 10000 \
+          --max-iterations 150 --tolerance 1e-5
+        ```
+    *   **Key Options:** (See `populate synthesize-ipf -h` for full list)
+        *   `--seed-csv FILEPATH`: (Required) Seed microdata.
+        *   `-cc, --constraint-csv FILEPATH`: (Required, Multiple) Path to a constraint table CSV.
+        *   `-ck, --constraint-keys "KEYS"`: (Required, Multiple) Comma-separated seed column names for dimensions of the corresponding constraint table.
+        *   `-cv, --constraint-values NAME`: (Required, Multiple) Name of the value/count column in the corresponding constraint table.
+        *   `-o, --output-file FILEPATH`: (Required) Output path for the synthetic population.
+        *   `-n, --num-rows N`: (Required) Number of synthetic individuals to sample.
+        *   `--max-iterations INT`, `--tolerance FLOAT`, `--total-pop-target FLOAT`: IPF control parameters.
+
+6.  **`combine-datasets`**: Combines multiple input CSV files into a single output CSV file.
+    ```bash
+    populate combine-datasets -i <input1.csv> -i <input2.csv> ... -o <combined_output.csv>
+    ```
+    *   **Example:**
+        ```bash
+        populate combine-datasets -i cohort_A_synth.csv -i cohort_B_synth.csv -o final_population.csv
+        ```
+    *   **Key Options:**
+        *   `-i, --input-file FILEPATH`: (Required, Multiple) Path to an input CSV file.
+        *   `-o, --output-file FILEPATH`: (Required) Path to save the combined CSV.
+        *   `--add-source-column [NAME]`: (Optional) Adds a column with the given NAME (or 'source' if NAME omitted) indicating the index of the input file for each row. *Note: The current CLI implementation of this option might be basic; refer to latest help `-h`.*
+
+
+7.  **`compare-data`**: Compares specified columns between two CSV datasets.
+    ```bash
+    populate compare-data --file1 <file1.csv> --file2 <file2.csv> --columns "col1,col2,..."
+    ```
+    *   **Purpose:** Useful for evaluating the similarity between two datasets, such as a real dataset and a synthetic one, or two different synthetic cohorts. It calculates and displays key summary statistics side-by-side for the specified columns.
+    *   **Example:**
+        ```bash
+        populate compare-data --file1 real_data.csv --file2 synthetic_data.csv --columns "Age,Income,Region"
+        ```
+    *   **Key Options:**
+        *   `--file1 FILE_PATH`: (Required) Path to the first CSV dataset (e.g., baseline or real data).
+        *   `--file2 FILE_PATH`: (Required) Path to the second CSV dataset (e.g., synthetic data).
+        *   `--columns "COL_LIST"`: (Required) Comma-separated string of column names to compare.
+    *   **Output:** The command prints a human-readable text report to the console, showing side-by-side metrics for each compared column. Metrics include mean, std, median, min, max, null counts for numerical columns, and unique counts, mode, mode frequency, null counts for categorical columns.
+
+---
+### Workflow Example: Generating a Population with IPF using StatsNZ Aggregate Data
+
+This conceptual workflow shows how you might use the tools together.
+
+**1. Identify Aggregate Data Needs for IPF:**
+   Let's say you want to synthesize a population for a specific region, and you need marginal constraints for:
+   *   Age group by Sex.
+   *   Household size.
+   You also have (or will generate) a seed microdata file (`seed.csv`) that contains columns like `age_group`, `sex`, `household_size`, and `region`.
+
+**2. Fetch Aggregate Data (Constraint Tables) from StatsNZ:**
+   *   **Research:** Use the StatsNZ Data Portal or its OData `$metadata` endpoint (`https://api.stats.govt.nz/opendata/v1/$metadata`) to find the OData `COLLECTION_NAME`s and relevant filter/select parameters for your desired aggregate tables.
+   *   **Fetch Age by Sex table:**
+     ```bash
+     # (Hypothetical - replace with actual collection and params)
+     populate fetch-data SomeAgeSexCollection -o age_sex_constraints.csv \
+       --odata-filter "RegionID eq 'YOUR_REGION_ID' and Year eq 2023" \
+       --odata-select "AgeGroup,Sex,PopulationCount" \
+       --api-key "YOUR_KEY_IF_NEEDED"
+     ```
+     *Ensure `age_sex_constraints.csv` has columns like `AgeGroup`, `Sex`, `PopulationCount`.*
+   *   **Fetch Household Size table:**
+     ```bash
+     # (Hypothetical)
+     populate fetch-data SomeHouseholdSizeCollection -o hh_size_constraints.csv \
+       --odata-filter "RegionID eq 'YOUR_REGION_ID' and Year eq 2023" \
+       --odata-select "HouseholdSize,NumberOfHouseholds" \
+       --api-key "YOUR_KEY_IF_NEEDED"
+     ```
+     *Ensure `hh_size_constraints.csv` has columns like `HouseholdSize`, `NumberOfHouseholds`.*
+
+**3. Prepare Seed Data (if necessary):**
+   *   If your `seed.csv` is for a larger area or needs adjustment, you might use `populate filter-data` to create a region-specific seed, or ensure its columns match the dimensions in your constraint tables (e.g., `age_group` in seed matches `AgeGroup` in constraint).
+
+**4. Run IPF Synthesis:**
+   ```bash
+   populate synthesize-ipf --seed seed.csv \
+     -cc age_sex_constraints.csv -ck "age_group,sex" -cv "PopulationCount" \
+     -cc hh_size_constraints.csv -ck "household_size" -cv "NumberOfHouseholds" \
+     -o my_synthetic_population.csv -n 50000
+   ```
+   *   This assumes your `seed.csv` has columns named `age_group`, `sex`, and `household_size` that align with the dimensions in your fetched constraint tables.
+
+This workflow demonstrates how `fetch-data` can be used to obtain the aggregate totals that `synthesize-ipf` then uses to reweight the seed population.
+
+---
+
+### Advanced Workflow: Cohort-Based Synthesis
+
+For more complex scenarios, you might need to generate synthetic populations for different segments (cohorts) of the population, each with its own characteristics or constraints. This toolset allows you to perform such cohort-based synthesis by combining several commands:
+
+1.  **Prepare Initial Seed Data:** Start with a broad seed dataset (either existing or generated using `populate generate-seed`).
+2.  **Filter for Cohorts:** Use `populate filter-data` to create separate seed CSV files for each specific cohort based on their defining attributes (e.g., age group, region).
+3.  **Apply Cohort-Specific Constraints:** Use `populate synthesize-ipf` for each cohort, applying constraint tables relevant to that cohort's specific demographic context or the attributes you are trying to model for them.
+4.  **Combine Results:** Use `populate combine-datasets` to merge the synthesized data for each cohort into a single, comprehensive synthetic population file, optionally adding a column to identify the source cohort for each record.
+
+This approach provides flexibility in modeling diverse populations where different segments behave differently or are subject to different external factors.
+
+**For a detailed step-by-step example of a cohort-based workflow, please refer to the [Detailed Cohort Synthesis Workflow Guide](cohort_workflows.md).**
+
+---
+### Full Python Script Example (`run_full_example.py`)
+
+You can combine the library steps into a script. Create a file named `run_full_example.py` in the project root:
+
+```python
+# run_full_example.py
+import pandas as pd
+import logging
+import requests # For specific exception handling
+
+from src.synthetic_population_generator.data_loader import StatsNZAPIClient
+from src.synthetic_population_generator.population_generator import PopulationSynthesizer
+from src.synthetic_population_generator.utils import setup_logging, load_config # Import load_config
+
+def main():
+    # Load configuration first
+    config = load_config()
+
+    # Setup logging based on config or defaults
+    log_level_str = config.get("logging", {}).get("level", "INFO")
+    setup_logging(log_level_str=log_level_str)
+
+    logger = logging.getLogger(__name__)
+    logger.info("--- Starting Synthetic Population Generation Example ---")
+    logger.debug(f"Using configuration: {config}")
+
+
+    # --- Step 1: Load Data from StatsNZ ---
+    logger.info("\n--- Stage 1: Data Loading ---")
+    # Initialize client, passing the loaded config.
+    # API key from config will be used if 'api_key' is not directly passed to StatsNZAPIClient.
+    nz_client = StatsNZAPIClient(config=config)
+    logger.info(f"StatsNZAPIClient initialized. API key in use: {'Yes' if nz_client.api_key else 'No'}")
+
+
+    # !!! CRITICAL: Replace with a valid collection name from StatsNZ OData $metadata !!!
+    # Example: "DPEEstimatesAndProjections", "BenefitFactSheets", etc.
+    # Check https://api.stats.govt.nz/opendata/v1/$metadata
+    COLLECTION_NAME = "DPEEstimatesAndProjections" # <<< MUST BE VERIFIED AND VALID (Example name)
+
+    odata_params = {
+        "$top": "200", # Fetch a small sample for the example
+        # Add $filter or $select as needed for the chosen COLLECTION_NAME
+        # Example: "$filter": "Dim_Time_GenericKey eq '2023M06'" # This field may not exist in DPE...
+    }
+
+    real_data_df = pd.DataFrame() # Initialize empty DataFrame
+
+    logger.info(f"Attempting to fetch data from StatsNZ collection: '{COLLECTION_NAME}' with params: {odata_params}")
+    try:
+        real_data_df = nz_client.get_data_from_collection(
+            collection_name=COLLECTION_NAME,
+            odata_query_params=odata_params
+        )
+        if not real_data_df.empty:
+            logger.info(f"Successfully fetched {len(real_data_df)} rows from '{COLLECTION_NAME}'.")
+            logger.debug(f"Fetched data sample:\n{real_data_df.head()}")
+        else:
+            logger.warning(f"No data returned from '{COLLECTION_NAME}'.")
+    except requests.exceptions.HTTPError as he:
+        logger.error(f"HTTP Error during data fetching: {he.response.status_code} - {he.response.text[:200]}...")
+        if he.response.status_code == 404:
+             logger.error(f"Collection '{COLLECTION_NAME}' not found. Please verify the name against $metadata.")
+        elif he.response.status_code in [401, 403]:
+             logger.error("Authentication/Authorization error. Does this collection require an API key?")
+    except Exception as e:
+        logger.error(f"An unexpected error occurred during data fetching: {e}", exc_info=True)
+
+    if real_data_df.empty:
+        logger.error("Data fetching failed or returned no data. Cannot proceed with synthesis based on API data.")
+        logger.info("Consider using a local CSV or placeholder data if API access is an issue.")
+        # Example: real_data_df = pd.read_csv("my_local_data.csv")
+        return # Exit if no data
+
+    # --- Step 2: Generate Synthetic Population ---
+    logger.info("\n--- Stage 2: Synthetic Population Generation ---")
+
+    # Choose the model to use
+    # model_to_use = 'GaussianCopula'
+    # model_to_use = 'CTGAN' # Requires PyTorch, can be slower
+    model_to_use = 'FAST_ML' # Default
+    # model_kwargs_for_example = {'epochs': 5} if model_to_use in ['CTGAN', 'TVAE'] else {} # Small epochs for example
+    model_kwargs_for_example = {}
+
+
+    synthesizer = PopulationSynthesizer(model_name=model_to_use, model_kwargs=model_kwargs_for_example)
+
+    try:
+        logger.info(f"Fitting the SDV model ({model_to_use}) to the fetched data...")
+        synthesizer.fit(real_data_df)
+        logger.info("SDV model fitting complete.")
+        logger.debug(f"SDV Metadata used/detected: {synthesizer.get_metadata()}")
+
+        num_synthetic_rows = 500
+        logger.info(f"Generating {num_synthetic_rows} synthetic individuals...")
+        synthetic_df = synthesizer.sample(num_rows=num_synthetic_rows)
+
+        logger.info(f"Synthetic population generated successfully ({len(synthetic_df)} rows).")
+        logger.info(f"Sample of synthetic data:\n{synthetic_df.head()}")
+
+        # To save the output:
+        # output_filename = f"synthetic_data_{COLLECTION_NAME}.csv"
+        # synthetic_df.to_csv(output_filename, index=False)
+        # logger.info(f"Synthetic data saved to {output_filename}")
+
+    except Exception as e:
+        logger.error(f"An error occurred during synthetic data generation: {e}", exc_info=True)
+
+    logger.info("\n--- Example Finished ---")
+
+if __name__ == "__main__":
+    main()
+```
+
+**To run this example:**
+1.  Save the code above as `run_full_example.py` in the root of your project.
+2.  **Crucially, update `COLLECTION_NAME`** in the script to a valid collection name you have identified from the StatsNZ OData API.
+3.  Ensure your virtual environment is active and dependencies are installed.
+4.  Run from the terminal: `python run_full_example.py`.
+
+---
+
+## Advanced Usage
+
+*   **Customizing SDV Models:** The `PopulationSynthesizer` currently uses SDV's `SingleTablePreset(name='FAST_ML')`. You can modify `population_generator.py` to:
+    *   Use other SDV synthesizers. The `PopulationSynthesizer` class now supports `FAST_ML` (default), `GaussianCopula`, `CTGAN`, and `TVAE` via the `model_name` parameter during initialization.
+    *   Pass model-specific keyword arguments (e.g., `epochs` for CTGAN/TVAE) using the `model_kwargs` parameter in `PopulationSynthesizer`.
+    *   The CLI `synthesize` command also supports a `--model-name` option.
+*   **Explicit Metadata:** Provide accurate metadata to SDV for better results. This can be done when initializing `PopulationSynthesizer` (via `metadata_dict`) or in its `fit` method, or via the `--metadata-path` option in the CLI `synthesize` command. Refer to the [SDV Metadata Documentation](https://sdv.dev/SDV/user_guides/metadata/index.html).
+*   **Data Cleaning:** Always inspect and clean your input data before feeding it to SDV.
+*   **Evaluation:** Use SDV's evaluation framework (`sdv.evaluation.evaluate`) or other statistical methods to assess the quality and utility of the generated synthetic data.
+
+## Next Steps
+
+*   Refer to the [API Documentation (api.md)](api.md) for details on modules and classes.
+*   Check the project's [Roadmap (roadmap.md)](roadmap.md) for planned features.
+```
