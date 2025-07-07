@@ -10,7 +10,7 @@ def sample_seed_data():
     Return a sample seed DataFrame representing a small synthetic population with demographic attributes.
     
     Returns:
-        DataFrame: Contains columns 'id', 'age_group', 'sex', and 'region' for six individuals.
+        DataFrame: A DataFrame with columns 'id', 'age_group', 'sex', and 'region' for six individuals.
     """
     return pd.DataFrame({
         'id': range(1, 7),
@@ -30,9 +30,9 @@ def constraint_age_sex(sample_seed_data): # Constraint 1: age_group by sex
     # 55+,   F: 25
     # Total: 150
     """
-    Return a DataFrame specifying target counts for each combination of age group and sex.
+    Return a DataFrame specifying target population counts for each combination of age group and sex.
     
-    The constraint represents the desired joint distribution of the synthetic population across age and sex categories, with target totals summing to 150.
+    The returned DataFrame is used as a constraint for IPF-based synthetic population generation, with columns for `age_group`, `sex`, and the corresponding `target_count`.
     """
     return pd.DataFrame({
         'age_group': ['18-34', '18-34', '35-54', '35-54', '55+', '55+'],
@@ -47,10 +47,10 @@ def constraint_region(sample_seed_data): # Constraint 2: region
     # S: 70
     # Total: 150
     """
-    Create a DataFrame specifying target population counts for each region.
+    Create a constraint DataFrame specifying target population counts for each region.
     
     Returns:
-        DataFrame: Contains 'region' and corresponding 'target_count' columns for use as a constraint in synthetic population generation.
+        DataFrame: A DataFrame with columns 'region' and 'target_count' representing the desired population totals for regions 'N' and 'S'.
     """
     return pd.DataFrame({
         'region': ['N', 'S'],
@@ -61,7 +61,9 @@ def constraint_region(sample_seed_data): # Constraint 2: region
 
 def test_ipfsynthesizer_init_success(sample_seed_data, constraint_age_sex, constraint_region):
     """
-    Test that IPFSynthesizer initializes correctly with valid seed data and constraints, setting default parameters and initial weights.
+    Test that IPFSynthesizer initializes correctly with valid seed data, constraints, keys, and value columns.
+    
+    Verifies that initial weights are set to one, the total population target matches the sum of constraint targets, and default parameters are assigned.
     """
     keys = [['age_group', 'sex'], ['region']]
     values = ['target_count', 'target_count']
@@ -94,9 +96,9 @@ def test_ipfsynthesizer_init_with_config_params(sample_seed_data, constraint_age
 
 def test_ipfsynthesizer_init_direct_params_override_config(sample_seed_data, constraint_age_sex, caplog):
     """
-    Test that direct arguments for max_iterations and tolerance override config values during IPFSynthesizer initialization.
+    Test that direct arguments for max_iterations and tolerance override config values in IPFSynthesizer initialization.
     
-    Verifies that the synthesizer uses the explicitly provided max_iterations and tolerance, and that corresponding informational logs are generated, while config-based messages are not present.
+    Verifies that the synthesizer uses the directly provided max_iterations and tolerance values instead of those from the config dictionary, and that appropriate log messages are generated indicating the use of direct arguments.
     """
     config = {
         "ipf_synthesizer": {
@@ -147,7 +149,7 @@ def test_ipfsynthesizer_init_validations():
 def test_fit_single_1d_constraint(sample_seed_data):
     # Target: Region N = 60, Region S = 40. Seed has N:3, S:3
     """
-    Test that fitting the synthesizer with a single 1D constraint on 'region' converges and produces marginal weights matching the target counts within 1% relative tolerance. Also verifies that the total sum of weights matches the expected population size.
+    Test that fitting the synthesizer with a single 1D region constraint converges and produces weights matching the target marginals within tolerance.
     """
     constraint_reg = pd.DataFrame({'region': ['N', 'S'], 'target': [60, 40]})
     keys = [['region']]
@@ -173,9 +175,9 @@ def test_fit_single_1d_constraint(sample_seed_data):
 
 def test_fit_two_constraints_converge(sample_seed_data, constraint_age_sex, constraint_region):
     """
-    Test that fitting the synthesizer with two constraints converges and produces marginal totals matching the targets within tolerance.
+    Test that fitting the synthesizer with two constraints converges and produces weighted marginals matching target counts within tolerance.
     
-    Verifies that after fitting with both a joint (age_group, sex) and a marginal (region) constraint, the weighted seed data matches the target counts for each constraint within 5% relative tolerance, and the total weight equals the expected population.
+    Verifies that after fitting with both age/sex and region constraints, the weighted seed data matches the target marginals for each constraint within 5% relative tolerance, and that the total weight equals the total target population.
     """
     keys = [['age_group', 'sex'], ['region']]
     values = ['target_count', 'target_count']
@@ -213,9 +215,7 @@ def test_fit_two_constraints_converge(sample_seed_data, constraint_age_sex, cons
 def test_fit_zero_in_constraint_target(sample_seed_data, caplog):
     # Age 55+, M target is 0. Seed has one such person. Their weight should become 0.
     """
-    Test that fitting with a constraint assigning zero target to a present category sets its weights to zero and distributes remaining weights to other categories.
-    
-    Verifies that after fitting, individuals in the '55+' age group receive zero weight, while those in '18-34' sum to the specified target, and the total weight matches the constraint.
+    Test that fitting with a zero target in the constraint sets weights to zero for the corresponding category in the seed data, and that weights for other categories sum to their target values.
     """
     constraint_df = pd.DataFrame({
         'age_group': ['18-34', '55+'],
@@ -242,9 +242,9 @@ def test_fit_zero_in_constraint_target(sample_seed_data, caplog):
 def test_fit_zero_in_seed_for_target_category(caplog):
     # Seed has no 'X' category, but constraint targets it.
     """
-    Test that fitting with a constraint targeting a category absent from the seed logs a warning and converges for present categories.
+    Test that fitting with a constraint category absent from the seed logs a warning and only matches present categories.
     
-    Verifies that the synthesizer issues a warning about missing categories, assigns correct weights to present categories to match their targets, and that the total weight sum equals the sum of targets for present categories only.
+    Verifies that when the constraint includes a category not found in the seed data, a warning is logged, the IPF algorithm converges for present categories, and the total weight matches the sum of targets for those categories only.
     """
     seed = pd.DataFrame({'category': ['A', 'A', 'B']})
     constraint = pd.DataFrame({'category': ['A', 'B', 'X'], 'target': [10, 20, 5]}) # Total 35
@@ -269,7 +269,9 @@ def test_fit_zero_in_seed_for_target_category(caplog):
 def test_fit_no_convergence(sample_seed_data, constraint_age_sex, caplog):
     # Use conflicting constraints or very few iterations to test non-convergence
     """
-    Test that the IPFSynthesizer correctly identifies and logs a non-convergence scenario when given conflicting constraints and a low iteration limit.
+    Test that the IPFSynthesizer correctly identifies and logs non-convergence when constraints are conflicting or iteration limits are too low.
+    
+    Verifies that the `converged_` attribute is `False` and an appropriate warning is logged after fitting with incompatible constraints and a low iteration limit.
     """
     conflicting_constraint_region = pd.DataFrame({'region': ['N', 'S'], 'target_count': [10, 10]}) # Total 20 vs 150 for age/sex
 
@@ -290,7 +292,7 @@ def test_fit_no_convergence(sample_seed_data, constraint_age_sex, caplog):
 
 def test_sample_before_fit(sample_seed_data, constraint_age_sex):
     """
-    Test that calling `sample()` before fitting the synthesizer raises a RuntimeError indicating the model is not fitted.
+    Test that calling `sample()` before fitting the IPFSynthesizer raises a RuntimeError indicating the model is not fitted.
     """
     synthesizer = IPFSynthesizer(sample_seed_data, [constraint_age_sex], [['age_group', 'sex']], ['target_count'])
     with pytest.raises(RuntimeError, match="IPF model has not been fitted yet."):

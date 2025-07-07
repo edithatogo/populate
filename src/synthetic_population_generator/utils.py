@@ -4,13 +4,9 @@ import sys
 
 def setup_logging(log_level_str: str = "INFO", default_level=logging.INFO):
     """
-    Configure the Python logging system with a specified log level.
+    Configure the root logger with the specified logging level and output format.
     
-    Removes existing handlers to prevent duplicate logs, interprets the log level string (case-insensitive), and falls back to a default level if the string is invalid. Sets up logging to output to standard output with a standard format.
-    
-    Parameters:
-        log_level_str (str): Desired logging level as a string (e.g., "DEBUG", "INFO", "WARNING"). Case-insensitive.
-        default_level (int): Logging level to use if `log_level_str` is invalid.
+    Removes existing handlers to prevent duplicate logs, converts the provided log level string to a numeric value, and falls back to a default level if the string is invalid. Logging output is directed to standard output with timestamps, log level, and logger name.
     """
     # Ensure existing handlers are removed to avoid duplicate logs if called multiple times,
     # especially relevant in interactive sessions or tests.
@@ -37,9 +33,9 @@ def setup_logging(log_level_str: str = "INFO", default_level=logging.INFO):
 
 def load_config(config_path="config.yaml"):
     """
-    Load configuration from a YAML file, returning a default configuration if loading fails.
+    Load configuration from a YAML file, returning defaults if the file is missing, empty, or contains errors.
     
-    Attempts to read and parse the specified YAML configuration file. If the file is missing, empty, or contains errors, a default configuration dictionary is returned instead.
+    If the specified configuration file exists and is valid YAML, its contents are returned as a dictionary. If the file is missing, empty, or contains parsing errors, a default configuration dictionary is returned instead.
     
     Parameters:
         config_path (str): Path to the YAML configuration file. Defaults to "config.yaml".
@@ -124,21 +120,17 @@ def filter_dataframe(df, conditions: dict):
     """
     Filter a Pandas DataFrame according to specified column conditions.
     
-    Supports exact value matching, inclusion in a list of values (OR logic), and comparison operators (>, <, >=, <=, ==, !=) for each column. Returns a new DataFrame containing only rows that satisfy all provided conditions.
+    Supports exact matches, list-based inclusion (OR logic), and comparison operators for flexible filtering. Raises a ValueError if a specified column does not exist or if an invalid operator is used.
     
     Parameters:
         df (pd.DataFrame): The DataFrame to filter.
-        conditions (dict): Dictionary mapping column names to filter criteria. Each value can be:
-            - An exact value for equality matching.
-            - A list of values for inclusion matching.
-            - A two-element list [operator, value] for comparison.
+        conditions (dict): Dictionary mapping column names to filter criteria. Values can be:
+            - An exact value for equality.
+            - A list of values for inclusion.
+            - A two-element list with a comparison operator and value (e.g., [">", 18]).
     
     Returns:
-        pd.DataFrame: The filtered DataFrame containing rows that meet all conditions.
-    
-    Raises:
-        ValueError: If a specified column does not exist or an invalid operator is used.
-        TypeError: If input types are incorrect or a comparison is attempted on an unsupported data type.
+        pd.DataFrame: The filtered DataFrame.
     """
     if not isinstance(df, pd.DataFrame):
         raise TypeError("Input 'df' must be a Pandas DataFrame.")
@@ -193,15 +185,16 @@ def combine_dataframes(dfs: list[pd.DataFrame], ignore_index: bool = True, sort:
     """
     Concatenates a list of Pandas DataFrames into a single DataFrame.
     
-    If the input list is empty, returns an empty DataFrame. Raises a TypeError if any element in the list is not a DataFrame.
-    
     Parameters:
-        dfs (list[pd.DataFrame]): List of DataFrames to concatenate.
+        dfs (list of pd.DataFrame): List of DataFrames to concatenate.
         ignore_index (bool): If True, resets the index in the resulting DataFrame. Defaults to True.
         sort (bool): If True, sorts columns if they are not aligned. Defaults to False.
     
     Returns:
-        pd.DataFrame: The concatenated DataFrame.
+        pd.DataFrame: The concatenated DataFrame. Returns an empty DataFrame if the input list is empty.
+    
+    Raises:
+        TypeError: If any element in the input list is not a Pandas DataFrame.
     """
     if not dfs:
         # raise ValueError("Input list of DataFrames cannot be empty.")

@@ -14,7 +14,7 @@ nox.options.sessions = ["lint", "mypy", "tests"]
 @nox.session(python=PYTHON_VERSIONS[-1]) # Run linting with the latest Python version
 def lint(session):
     """
-    Run code quality checks using flake8 and verify code formatting with black in check mode on specified source and test paths.
+    Run code quality linters on the codebase using flake8 and black in check mode.
     """
     session.install("flake8", "black")
     session.run("flake8", *LINT_PATHS)
@@ -31,7 +31,9 @@ def format(session):
 @nox.session(python=PYTHON_VERSIONS)
 def mypy(session):
     """
-    Run the mypy static type checker on the source directory with required type stubs and dependencies installed.
+    Run the mypy static type checker on the synthetic_population_generator source directory across all specified Python versions.
+    
+    Installs required type stubs and project dependencies before running type checks.
     """
     session.install("mypy", "pandas-stubs", "requests-stubs") # Add stubs for libraries
     session.install("-r", "requirements.txt")
@@ -43,9 +45,9 @@ def mypy(session):
 @nox.session(python=PYTHON_VERSIONS)
 def tests(session):
     """
-    Run the test suite using pytest with all runtime and development dependencies installed.
+    Run the test suite using pytest with all required dependencies installed.
     
-    Any additional arguments provided to the session are passed through to pytest.
+    Installs both runtime and development dependencies, then executes pytest. Additional arguments can be passed to pytest via the session.
     """
     session.install("-r", "requirements.txt")
     session.install("-r", "requirements-dev.txt") # pytest, pytest-cov, requests-mock
@@ -79,9 +81,9 @@ def docs(session):
 @nox.session(python=PYTHON_VERSIONS[-1])
 def coverage(session):
     """
-    Generate a code coverage report and HTML summary, failing if coverage is below 80%.
+    Generate a code coverage report and HTML output, enforcing a minimum coverage threshold of 80%.
     
-    Assumes tests have already been run with coverage enabled. Outputs a terminal report and generates an HTML report in the `htmlcov` directory.
+    Assumes that tests have already been run with coverage enabled.
     """
     session.install("coverage")
     session.run("coverage", "report", "--fail-under=80") # Example: fail if below 80%

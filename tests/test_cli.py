@@ -20,10 +20,10 @@ def test_cli_entrypoint():
 @pytest.fixture
 def mock_statsnz_client():
     """
-    Pytest fixture that mocks the StatsNZAPIClient class and its instance for CLI tests.
+    Pytest fixture that mocks the StatsNZAPIClient class and instance for CLI tests.
     
     Yields:
-        MagicMock: A mocked instance of StatsNZAPIClient with the base URL attribute set.
+        MagicMock: The mocked StatsNZAPIClient instance with a mocked base URL attribute.
     """
     with patch('src.synthetic_population_generator.cli.StatsNZAPIClient', autospec=True) as mock_client_class:
         mock_client_instance = mock_client_class.return_value
@@ -35,9 +35,9 @@ def mock_statsnz_client():
 
 def test_list_collections_success_with_data(mock_statsnz_client):
     """
-    Test that the 'list-collections' CLI command successfully retrieves and displays collection data when available.
+    Test that the 'list-collections' CLI command outputs collection data and a reminder about missing API key when collections are successfully retrieved.
     
-    Verifies that the command outputs collection names, URLs, the base URL reminder, and indicates when no API key is used.
+    Verifies that the command calls the API client, displays collection names and URLs, shows the base URL, and notifies the user when no API key is set.
     """
     runner = CliRunner()
     mock_collections_data = [
@@ -61,7 +61,9 @@ def test_list_collections_success_with_data(mock_statsnz_client):
 
 def test_list_collections_success_with_api_key_option(mock_statsnz_client):
     """
-    Test that the 'list-collections' CLI command correctly uses the API key provided via the command-line option and displays appropriate output when no collections are returned.
+    Test that the `list-collections` CLI command correctly uses the API key provided via the `--api-key` option.
+    
+    Simulates a scenario where the API key is passed as a CLI argument and verifies that the output reflects API key usage and handles an empty collections response.
     """
     runner = CliRunner()
     mock_statsnz_client.list_collections.return_value = [] # No collections needed for this check
@@ -81,7 +83,9 @@ def test_list_collections_success_with_api_key_option(mock_statsnz_client):
 
 def test_list_collections_empty_response(mock_statsnz_client):
     """
-    Test that the 'list-collections' CLI command handles an empty response from the API by displaying an appropriate message and the base URL.
+    Test the 'list-collections' CLI command when the API returns an empty list.
+    
+    Verifies that the command completes successfully, displays a message indicating no collections were listed, and shows the service root URL.
     """
     runner = CliRunner()
     mock_statsnz_client.list_collections.return_value = [] # Simulate API returning empty list
@@ -95,7 +99,9 @@ def test_list_collections_empty_response(mock_statsnz_client):
 
 def test_list_collections_non_list_response(mock_statsnz_client):
     """
-    Test that the 'list-collections' CLI command handles a non-list API response by displaying an appropriate error message and response snippet.
+    Test that the 'list-collections' CLI command handles a non-list API response gracefully.
+    
+    Simulates the API returning a dictionary instead of a list for collections and verifies that the CLI outputs an appropriate message about the unexpected response format.
     """
     runner = CliRunner()
     # Simulate API returning something other than a list of dicts for collections
@@ -111,7 +117,7 @@ def test_list_collections_non_list_response(mock_statsnz_client):
 
 def test_list_collections_api_error(mock_statsnz_client):
     """
-    Test that the 'list-collections' CLI command reports an error and outputs the exception message when the API client raises an exception.
+    Test that the `list-collections` CLI command handles API errors by returning a non-zero exit code and displaying an appropriate error message.
     """
     runner = CliRunner()
     mock_statsnz_client.list_collections.side_effect = Exception("Simulated API Failure")
@@ -126,9 +132,9 @@ def test_list_collections_api_error(mock_statsnz_client):
 
 def test_list_collections_uses_config_file(tmp_path):
     """
-    Test that the 'list-collections' CLI command correctly loads the API key from a provided YAML config file.
+    Test that the `list-collections` CLI command correctly loads the API key from a provided YAML config file.
     
-    This test verifies that when a config file containing an API key is specified via the `--config-file` option, the CLI initializes the StatsNZAPIClient with the config, sets the API key from the config, and outputs a message indicating API key usage.
+    Creates a temporary config file with an API key, patches the `StatsNZAPIClient` to simulate config-based initialization, and verifies that the CLI uses the API key from the config. Asserts that the client is initialized with the correct config and that the CLI output reflects API key usage.
     """
     runner = CliRunner()
     config_content = """
@@ -153,15 +159,12 @@ logging:
         # So, we make the mocked instance behave as if the key was set.
         def init_effect(api_key=None, config=None, session=None):
             """
-            Initializes a mock StatsNZAPIClient instance with an API key from the provided CLI argument or configuration.
+            Initializes and returns a mock StatsNZAPIClient instance with the API key set from the provided CLI argument or configuration.
             
-            Parameters:
-                api_key (str, optional): API key provided via CLI, if any.
-                config (dict, optional): Configuration dictionary that may contain an API key.
-                session (optional): Ignored in this mock; present for interface compatibility.
+            If an API key is provided directly, it is used. Otherwise, if a configuration dictionary contains an API key under the 'statsnz_api' section, that key is used. If neither is provided, the API key is set to None.
             
             Returns:
-                mock_instance: The mock StatsNZAPIClient instance with the API key set according to the provided arguments.
+                The mock StatsNZAPIClient instance with the appropriate API key set.
             """
             if api_key: # from CLI
                  mock_instance.api_key = api_key
@@ -190,7 +193,7 @@ logging:
 # Placeholder for fetch-data tests (to be implemented later)
 def test_fetch_data_placeholder():
     """
-    Test that the 'fetch-data' CLI command displays the placeholder message and exits successfully.
+    Test that the 'fetch-data' CLI command placeholder executes successfully and outputs the expected placeholder message.
     """
     runner = CliRunner()
     result = runner.invoke(populate, ['fetch-data'])
@@ -204,9 +207,9 @@ def test_fetch_data_placeholder():
 @patch('pandas.DataFrame.to_csv') # Mock to_csv to prevent actual file writing
 def test_fetch_data_success(mock_to_csv, mock_client_class, tmp_path):
     """
-    Test that the 'fetch-data' CLI command successfully retrieves data from a collection, applies OData query parameters, and saves the result to a CSV file.
+    Test that the `fetch-data` CLI command retrieves data from a collection, saves it to a CSV file, and outputs a success message.
     
-    Simulates a successful data fetch by mocking the API client and DataFrame output, verifies correct CLI invocation, parameter passing, and output file creation.
+    Simulates a successful data fetch by mocking the API client and DataFrame CSV writing. Verifies correct CLI invocation, parameter passing, file output, and user feedback.
     """
     runner = CliRunner()
     mock_client_instance = mock_client_class.return_value
@@ -242,9 +245,9 @@ def test_fetch_data_success(mock_to_csv, mock_client_class, tmp_path):
 @patch('src.synthetic_population_generator.cli.StatsNZAPIClient', autospec=True)
 def test_fetch_data_no_data_returned(mock_client_class, tmp_path, caplog):
     """
-    Test that the 'fetch-data' CLI command handles the case where no data is returned from the specified collection.
+    Test that the `fetch-data` CLI command handles the case where no data is returned from the specified collection.
     
-    Verifies that the command completes successfully, outputs an appropriate message for empty results, and logs a warning.
+    Verifies that the command completes successfully, outputs an appropriate message for empty data, and logs relevant warnings.
     """
     runner = CliRunner()
     mock_client_instance = mock_client_class.return_value
@@ -263,7 +266,7 @@ def test_fetch_data_no_data_returned(mock_client_class, tmp_path, caplog):
 @patch('src.synthetic_population_generator.cli.StatsNZAPIClient', autospec=True)
 def test_fetch_data_api_error(mock_client_class, tmp_path):
     """
-    Test that the 'fetch-data' CLI command reports an error and exits with a non-zero code when the API client raises an exception during data retrieval.
+    Test that the 'fetch-data' CLI command handles API errors gracefully by displaying an error message and returning a non-zero exit code.
     """
     runner = CliRunner()
     mock_client_instance = mock_client_class.return_value
@@ -284,7 +287,7 @@ def test_fetch_data_uses_api_key_from_option(mock_to_csv, mock_client_class, tmp
     """
     Test that the `fetch-data` CLI command correctly uses the API key provided via the `--api-key` option.
     
-    Verifies that the API client is initialized with the CLI-supplied API key and that the key is set on the client instance used for data fetching.
+    Verifies that the API client is initialized with the CLI-supplied API key and that the key is accessible on the client instance used for data fetching.
     """
     runner = CliRunner()
     mock_client_instance = mock_client_class.return_value
@@ -297,7 +300,11 @@ def test_fetch_data_uses_api_key_from_option(mock_to_csv, mock_client_class, tmp
         """
         Initializes and returns a mock client instance with the specified API key.
         
-        If an API key is provided, it is set on the mock client instance for later verification in tests.
+        Parameters:
+            api_key (str, optional): The API key to assign to the mock client instance.
+        
+        Returns:
+            mock_client_instance: The mock client instance with the API key set.
         """
         mock_client_instance.api_key = api_key # Store the passed api_key
         return mock_client_instance
@@ -326,7 +333,7 @@ def test_synthesize_success_auto_metadata(mock_to_csv, mock_read_csv, mock_synth
     """
     Test the 'synthesize' CLI command for successful synthetic data generation using auto-detected metadata.
     
-    This test verifies that the CLI correctly loads real data, initializes the synthesizer without explicit metadata, fits the model, generates the specified number of synthetic rows, and saves the output file. It also checks that appropriate output messages are displayed.
+    Simulates synthesizing data from a real CSV file without providing a metadata file, verifying that the synthesizer is initialized with default parameters, the correct number of synthetic rows is generated, and output messages reflect the process. Ensures the output file is saved and all expected CLI messages are present.
     """
     runner = CliRunner()
     mock_synthesizer_instance = mock_synthesizer_class.return_value
@@ -374,15 +381,9 @@ def test_synthesize_success_auto_metadata(mock_to_csv, mock_read_csv, mock_synth
 @patch('builtins.open', new_callable=mock_open, read_data='{"columns": {"feature": {"sdtype": "categorical"}}}')
 def test_synthesize_success_with_metadata_file(mock_file_open, mock_to_csv, mock_read_csv, mock_synthesizer_class, tmp_path, caplog):
     """
-    Test that the 'synthesize' CLI command successfully generates synthetic data when provided with a metadata file.
+    Test that the 'synthesize' CLI command successfully generates synthetic data using a provided metadata JSON file.
     
-    This test verifies that the CLI:
-    - Loads the specified metadata file,
-    - Initializes the synthesizer with the loaded metadata,
-    - Reads the input CSV,
-    - Generates the correct number of synthetic rows,
-    - Saves the output to the specified file,
-    - Outputs appropriate messages indicating successful metadata loading and data synthesis.
+    Verifies that the metadata file is loaded, the synthesizer is initialized with the correct metadata, and the output messages confirm successful metadata usage and data synthesis.
     """
     runner = CliRunner()
     mock_synthesizer_instance = mock_synthesizer_class.return_value
@@ -423,7 +424,7 @@ def test_synthesize_success_with_model_name_option(mock_to_csv, mock_read_csv, m
     """
     Test that the 'synthesize' CLI command uses the specified model name when generating synthetic data.
     
-    Verifies that the PopulationSynthesizer is initialized with the correct model name, the CLI output reflects the chosen model, and the synthetic data is generated and saved as expected.
+    Verifies that the PopulationSynthesizer is initialized with the provided model name, the correct number of synthetic rows is generated, and output messages reflect the chosen model.
     """
     runner = CliRunner()
     mock_synthesizer_instance = mock_synthesizer_class.return_value
@@ -453,9 +454,9 @@ def test_synthesize_success_with_model_name_option(mock_to_csv, mock_read_csv, m
 
 def test_synthesize_cli_no_metadata_passed_to_synthesizer(tmp_path, caplog):
     """
-    Test that the CLI `synthesize` command passes `metadata_dict=None` to `PopulationSynthesizer` when no metadata file is provided.
+    Test that the CLI 'synthesize' command passes `metadata_dict=None` to PopulationSynthesizer when no metadata file is specified.
     
-    Verifies that omitting the `--metadata-path` option results in automatic metadata detection and the correct initialization of the synthesizer.
+    Creates a minimal CSV input, invokes the CLI without the `--metadata-path` option, and asserts that PopulationSynthesizer is initialized without metadata. Verifies that the output message indicates auto-detection of metadata.
     """
     runner = CliRunner()
     input_file = tmp_path / "real_data.csv"
@@ -525,9 +526,9 @@ def test_synthesize_empty_input_file(mock_read_csv, tmp_path):
 @patch('builtins.open', new_callable=mock_open, read_data='this is not json')
 def test_synthesize_malformed_metadata_file(mock_file_open, tmp_path, caplog):
     """
-    Test that the 'synthesize' CLI command handles a malformed metadata JSON file by displaying an appropriate error message and logging the error.
+    Test the `synthesize` CLI command's behavior when provided with a malformed metadata JSON file.
     
-    This test verifies that when an invalid metadata file is provided, the CLI outputs an error about loading or parsing the metadata and logs the error, without proceeding to synthesize data.
+    This test verifies that the command detects and reports an error when the metadata file cannot be parsed, logs the error, and does not proceed with data synthesis.
     """
     runner = CliRunner()
     # We need a valid input CSV for read_csv to not fail first
@@ -564,9 +565,9 @@ import json
 @patch('pandas.DataFrame.to_csv')
 def test_filter_data_success(mock_to_csv, mock_read_csv, mock_filter_dataframe, tmp_path):
     """
-    Test that the 'filter-data' CLI command filters a CSV file according to JSON conditions and saves the filtered result.
+    Test that the 'filter-data' CLI command filters input data according to JSON conditions and saves the filtered output.
     
-    Verifies correct reading of the input file, application of filter conditions, saving of the filtered output, and appropriate CLI output messages.
+    Verifies that the input CSV is read, the filter function is called with the correct DataFrame and conditions, the output is saved, and the CLI output contains the expected success messages.
     """
     runner = CliRunner()
 
@@ -623,9 +624,9 @@ def test_filter_data_invalid_json_conditions(tmp_path):
 @patch('pandas.read_csv')
 def test_filter_data_input_file_empty_with_headers(mock_read_csv, tmp_path, caplog):
     """
-    Test that the 'filter-data' CLI command correctly handles an input CSV file that contains only headers and no data rows.
+    Test that the `filter-data` CLI command handles an input CSV file that contains only headers and no data rows.
     
-    Verifies that the command completes successfully, issues appropriate warnings, creates an output file with only headers, and does not include any data rows.
+    Verifies that the command completes successfully, issues appropriate warnings, creates an output file with only headers, and does not attempt to filter nonexistent data.
     """
     runner = CliRunner()
     mock_read_csv.return_value = pd.DataFrame(columns=['col1', 'col2']) # Empty DF but with columns
@@ -655,7 +656,7 @@ def test_filter_data_input_file_empty_with_headers(mock_read_csv, tmp_path, capl
 @patch('src.synthetic_population_generator.utils.filter_dataframe')
 def test_filter_data_filter_dataframe_raises_valueerror(mock_filter_dataframe, tmp_path):
     """
-    Test that the 'filter-data' CLI command returns an error and exit code 1 when the filter function raises a ValueError, such as when a specified column does not exist in the input file.
+    Test that the 'filter-data' CLI command exits with an error when the filter_dataframe utility raises a ValueError, and verifies the error message is displayed in the output.
     """
     runner = CliRunner()
     # Prepare a dummy input file
@@ -680,7 +681,9 @@ def test_filter_data_filter_dataframe_raises_valueerror(mock_filter_dataframe, t
 @patch('pandas.read_csv')
 def test_synthesize_sdv_fit_error(mock_read_csv, mock_synthesizer_class, tmp_path):
     """
-    Test that the 'synthesize' CLI command reports an error and exits with a non-zero code when the PopulationSynthesizer's fit method raises a ValueError.
+    Test that the `synthesize` CLI command handles errors raised during SDV model fitting.
+    
+    Simulates a ValueError during the synthesizer's `fit` method and verifies that the CLI exits with a non-zero code and displays appropriate error messages.
     """
     runner = CliRunner()
     mock_synthesizer_instance = mock_synthesizer_class.return_value
@@ -710,7 +713,7 @@ def test_combine_datasets_success(mock_to_csv, mock_read_csv, mock_combine_dataf
     """
     Test that the 'combine-datasets' CLI command successfully combines multiple input CSV files into a single output file.
     
-    Verifies that each input file is read, the combine function is called with the correct DataFrames, the output is saved, and the CLI outputs a success message.
+    This test verifies that the command reads each input file, combines their DataFrames using the appropriate utility, writes the combined result to the specified output file, and prints a success message. It also checks that the correct DataFrames are passed to the combine function and that the output file is created as expected.
     """
     runner = CliRunner()
 
@@ -726,7 +729,7 @@ def test_combine_datasets_success(mock_to_csv, mock_read_csv, mock_combine_dataf
             path (str): The file path to read.
         
         Returns:
-            pandas.DataFrame: The corresponding DataFrame for the given path.
+            DataFrame: The corresponding mock DataFrame for the given path.
         
         Raises:
             FileNotFoundError: If the provided path does not match any expected input files.
@@ -779,7 +782,7 @@ def test_combine_datasets_one_input_file_empty(mock_read_csv, tmp_path, caplog):
     """
     Test that the 'combine-datasets' CLI command correctly handles one input file with headers but no data rows.
     
-    This test verifies that a warning is logged for the empty input file, the combine function is called with both DataFrames (one empty), and the output file contains only the data from the non-empty input file.
+    This test verifies that when one input CSV is empty (contains only headers) and the other contains data, the CLI emits a warning about the empty file, still calls the combine function with both DataFrames, and produces an output file containing only the data from the non-empty input.
     """
     runner = CliRunner()
     input_file_a = tmp_path / "input_a.csv"
@@ -790,13 +793,10 @@ def test_combine_datasets_one_input_file_empty(mock_read_csv, tmp_path, caplog):
     # Mock read_csv to handle empty df correctly
     def read_csv_effect(path_str):
         """
-        Return a DataFrame by reading a CSV file from the given path, returning an empty DataFrame if the path does not match known input files.
-        
-        Parameters:
-            path_str (str): Path to the CSV file.
+        Simulates reading a CSV file and returns a DataFrame based on the provided file path.
         
         Returns:
-            pandas.DataFrame: DataFrame loaded from the specified CSV file, or an empty DataFrame if the path does not match.
+            DataFrame: The DataFrame read from the specified file path, or an empty DataFrame if the path does not match known files.
         """
         if path_str == str(input_file_a):
             return pd.read_csv(input_file_a) # Will be empty with columns
@@ -831,9 +831,9 @@ def test_combine_datasets_one_input_file_empty(mock_read_csv, tmp_path, caplog):
 
 def test_combine_datasets_all_input_files_truly_empty(tmp_path, caplog):
     """
-    Test that the `combine-datasets` CLI command exits with an error and does not create an output file when all input files are completely empty.
+    Test that the 'combine-datasets' CLI command exits with an error and does not create an output file when all input files are truly empty.
     
-    Verifies that appropriate warnings are logged for empty input files and that an error message is displayed when no valid DataFrames are available to combine.
+    Verifies that appropriate warnings are logged for empty input files and that the CLI outputs an error message indicating no valid DataFrames were found to combine.
     """
     runner = CliRunner()
     input_file_a = tmp_path / "truly_empty_a.csv"
@@ -865,9 +865,9 @@ from src.synthetic_population_generator.comparison import compare_columns # For 
 @patch('pandas.read_csv')
 def test_compare_data_success(mock_read_csv, mock_compare_columns, tmp_path):
     """
-    Test that the 'compare-data' CLI command successfully compares specified columns between two CSV files and outputs a formatted comparison report.
+    Test the 'compare-data' CLI command for successful comparison of specified columns between two CSV files.
     
-    This test mocks reading two input CSV files and the column comparison logic, invokes the CLI with the appropriate arguments, and verifies that the output contains the expected comparison metrics and formatting.
+    Simulates reading two CSV files with mock data, invokes the CLI with a column to compare, and verifies that the comparison function is called with the correct DataFrames and columns. Asserts that the CLI output contains the expected formatted comparison report with metrics.
     """
     runner = CliRunner()
 
@@ -876,7 +876,7 @@ def test_compare_data_success(mock_read_csv, mock_compare_columns, tmp_path):
 
     def read_csv_side_effect_compare(path):
         """
-        Mock side effect function for `pandas.read_csv` that returns predefined DataFrames based on the input file path.
+        Mock side effect function for pandas.read_csv to return predefined DataFrames based on file path.
         
         Parameters:
             path (str): The file path to read.
@@ -937,9 +937,9 @@ def test_compare_data_success(mock_read_csv, mock_compare_columns, tmp_path):
 
 def test_compare_data_no_columns_provided(tmp_path):
     """
-    Test that the 'compare-data' CLI command returns an error when no columns are provided.
+    Test that the `compare-data` CLI command returns an error when no columns are provided.
     
-    Creates two empty CSV files and invokes the command with an empty columns argument, asserting that an appropriate error message is displayed and the exit code indicates failure.
+    Verifies that invoking the command with empty columns results in a non-zero exit code and an appropriate error message.
     """
     runner = CliRunner()
     file1_path = tmp_path / "f1_nocols.csv"
@@ -960,7 +960,7 @@ def test_compare_data_file_not_found():
     """
     Test that the 'compare-data' CLI command returns an error when provided with non-existent input files.
     
-    Verifies that the command fails with an appropriate error message indicating the missing file.
+    Verifies that the command exits with a non-zero code and outputs an appropriate error message indicating the missing file.
     """
     runner = CliRunner()
     result = runner.invoke(populate, [
@@ -980,7 +980,7 @@ def test_compare_data_empty_input_file(mock_read_csv, tmp_path):
     """
     Test that the `compare-data` CLI command handles an empty input file by issuing a warning and still producing a comparison report.
     
-    This test simulates one empty CSV file and one valid CSV file, mocks `pandas.read_csv` to return the appropriate DataFrames, and verifies that the CLI outputs a warning for the empty file while still generating the comparison report.
+    Simulates one empty CSV file and one valid file, mocks pandas `read_csv` to return appropriate DataFrames, and verifies that the CLI warns about the empty file but continues to generate the comparison output.
     """
     runner = CliRunner()
 
@@ -992,13 +992,13 @@ def test_compare_data_empty_input_file(mock_read_csv, tmp_path):
     # Simulate file1 being empty
     def read_csv_effect(path_str):
         """
-        Return a DataFrame based on the provided file path, returning an empty DataFrame for the first file and reading the second file as a valid DataFrame.
+        Return a DataFrame based on the provided file path, simulating an empty DataFrame for one path and reading from another.
         
         Parameters:
             path_str (str): The file path to read.
         
         Returns:
-            pandas.DataFrame: An empty DataFrame if the path matches the first file, otherwise the contents of the second file or an empty DataFrame by default.
+            DataFrame: An empty DataFrame if the path matches `file1_path`, otherwise the DataFrame read from `file2_path` or an empty DataFrame by default.
         """
         if path_str == str(file1_path):
             return pd.DataFrame() # Empty DataFrame
@@ -1024,9 +1024,7 @@ def test_compare_data_empty_input_file(mock_read_csv, tmp_path):
 @patch('pandas.read_csv')
 def test_compare_data_comparison_logic_error(mock_read_csv, mock_compare_columns, tmp_path):
     """
-    Test that the 'compare-data' CLI command handles errors raised during column comparison logic.
-    
-    Simulates a ValueError from the comparison function and verifies that the CLI exits with code 1 and outputs the appropriate error message.
+    Test that the `compare-data` CLI command handles exceptions raised during column comparison by displaying an appropriate error message and exiting with code 1.
     """
     runner = CliRunner()
 
@@ -1054,9 +1052,9 @@ def test_compare_data_comparison_logic_error(mock_read_csv, mock_compare_columns
 @patch('pandas.read_csv')
 def test_compare_data_column_not_in_one_file_output(mock_read_csv, mock_compare_columns, tmp_path):
     """
-    Test that the `compare-data` CLI command correctly reports when a specified column is present in one file but missing in the other.
+    Test that the `compare-data` CLI command correctly reports when a specified column exists only in the first file and not in the second.
     
-    Simulates two CSV files where one contains the target column and the other does not, and verifies that the CLI output includes both the metrics for the present file and an appropriate error message for the missing column.
+    Simulates the scenario where one column is missing from the second input file, verifies that the output includes both the metrics for the present column and an appropriate error message for the missing column.
     """
     runner = CliRunner()
     df1_mock = pd.DataFrame({'Age': [20, 30], 'OnlyIn1': [1,2]})
@@ -1064,13 +1062,13 @@ def test_compare_data_column_not_in_one_file_output(mock_read_csv, mock_compare_
 
     def read_csv_side_effect_compare(path):
         """
-        Return a mock DataFrame based on the provided file path for use in tests comparing two CSV files.
+        Return a mock DataFrame based on the provided file path for use in compare-data tests.
         
         Parameters:
             path (str): The file path to determine which mock DataFrame to return.
         
         Returns:
-            DataFrame: The mock DataFrame corresponding to the given file path.
+            DataFrame: The mock DataFrame corresponding to the input file path.
         """
         return df1_mock if path == str(file1_path) else df2_mock
     mock_read_csv.side_effect = read_csv_side_effect_compare

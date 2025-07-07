@@ -12,15 +12,15 @@ from src.synthetic_population_generator.comparison import (
 # Helper to check if all expected keys are in the metrics dict and values are approximately equal for floats
 def assert_metrics_equal(calculated: Dict[str, Any], expected: Dict[str, Any], rel_tol=1e-4):
     """
-    Assert that two metric dictionaries have matching keys and values, allowing for approximate equality of floats and treating NaNs as equal.
+    Assert that two metric dictionaries are equal, allowing for approximate equality of float values and handling NaN comparisons.
     
     Parameters:
     	calculated (Dict[str, Any]): The dictionary of calculated metric values.
     	expected (Dict[str, Any]): The dictionary of expected metric values.
-    	rel_tol (float, optional): Relative tolerance for comparing float values. Defaults to 1e-4.
+    	rel_tol (float): Relative tolerance for comparing float values (default: 1e-4).
     
     Raises:
-    	AssertionError: If keys differ, or if any corresponding values do not match (with floats compared approximately and NaNs considered equal).
+    	AssertionError: If the keys differ, if float values differ beyond the specified tolerance, if NaN handling is inconsistent, or if non-float values do not match exactly.
     """
     assert calculated.keys() == expected.keys(), \
         f"Keys mismatch. Got {calculated.keys()}, expected {expected.keys()}"
@@ -38,7 +38,7 @@ def assert_metrics_equal(calculated: Dict[str, Any], expected: Dict[str, Any], r
 class TestGetNumericalMetrics:
     def test_basic_numerical_series(self):
         """
-        Tests that `get_numerical_metrics` correctly computes metrics for a basic numerical pandas Series without null values.
+        Tests that get_numerical_metrics correctly computes statistics for a basic numerical Series without null values.
         """
         s = pd.Series([1.0, 2.0, 3.0, 4.0, 5.0])
         expected = {
@@ -49,7 +49,7 @@ class TestGetNumericalMetrics:
 
     def test_numerical_series_with_nulls(self):
         """
-        Test that `get_numerical_metrics` correctly computes metrics for a numerical Series containing null values.
+        Test that `get_numerical_metrics` correctly computes statistics for a numerical Series containing null values, including accurate null counts and percentages.
         """
         s = pd.Series([1.0, 2.0, None, 4.0, 5.0, None]) # Total 6, 4 non-null
         expected = {
@@ -60,9 +60,7 @@ class TestGetNumericalMetrics:
 
     def test_all_nulls_numerical_series(self):
         """
-        Test that `get_numerical_metrics` correctly handles a numerical Series containing only null values.
-        
-        Verifies that the count is zero, all statistical metrics are NaN, and null count and percentage are correctly reported as 3 and 100%.
+        Test that get_numerical_metrics returns NaN statistics and 100% null percentage for a numerical series with all null values.
         """
         s = pd.Series([None, None, None], dtype=float)
         expected = {
@@ -73,9 +71,7 @@ class TestGetNumericalMetrics:
 
     def test_empty_numerical_series(self):
         """
-        Test that get_numerical_metrics returns correct metrics for an empty numerical Series.
-        
-        Verifies that all statistical metrics are NaN, counts are zero, and null percentage is zero for an empty input.
+        Test that `get_numerical_metrics` returns correct metrics for an empty numerical pandas Series.
         """
         s = pd.Series([], dtype=float)
         expected = {
@@ -95,7 +91,7 @@ class TestGetNumericalMetrics:
 
     def test_single_value_numerical_series(self):
         """
-        Tests that `get_numerical_metrics` correctly computes metrics for a numerical series containing a single value, expecting standard deviation to be NaN and all other statistics to match the single value.
+        Test that get_numerical_metrics correctly computes metrics for a numerical Series with a single value, expecting NaN for standard deviation.
         """
         s = pd.Series([42.0])
         expected = {
@@ -107,7 +103,7 @@ class TestGetNumericalMetrics:
 class TestGetCategoricalMetrics:
     def test_basic_categorical_series(self):
         """
-        Tests that `get_categorical_metrics` correctly computes metrics for a categorical series without null values, including unique count, mode, mode frequency, mode percentage, and null statistics.
+        Tests that `get_categorical_metrics` correctly computes metrics for a categorical series with repeated values, verifying unique count, mode, mode frequency and percentage, and null statistics.
         """
         s = pd.Series(['A', 'B', 'A', 'C', 'B', 'A'])
         expected = {
@@ -118,7 +114,7 @@ class TestGetCategoricalMetrics:
 
     def test_categorical_series_with_nulls(self):
         """
-        Tests that `get_categorical_metrics` correctly computes metrics for a categorical series containing null values, including proper handling of mode ties and null percentages.
+        Test that `get_categorical_metrics` correctly computes metrics for a categorical series containing null values, including handling of mode ties and accurate null statistics.
         """
         s = pd.Series(['A', 'B', None, 'C', 'B', None, 'A']) # Total 7, 5 non-null
         expected = {
@@ -136,9 +132,7 @@ class TestGetCategoricalMetrics:
 
     def test_all_nulls_categorical_series(self):
         """
-        Test that get_categorical_metrics correctly handles a categorical series containing only null values.
-        
-        Verifies that the function returns zero unique count, "N/A" for mode, zero mode frequency, NaN mode percentage, and 100% null percentage.
+        Test that `get_categorical_metrics` correctly handles a categorical series where all values are null, returning zero unique count, "N/A" mode, zero mode frequency, NaN mode percentage, and 100% null percentage.
         """
         s = pd.Series([None, None, None], dtype=object)
         expected = {
@@ -149,7 +143,7 @@ class TestGetCategoricalMetrics:
 
     def test_empty_categorical_series(self):
         """
-        Tests that `get_categorical_metrics` correctly handles an empty categorical pandas Series, returning zero counts, "N/A" for mode, and NaN for mode percentage.
+        Tests that `get_categorical_metrics` correctly handles an empty categorical series, expecting zero counts, "N/A" mode, and NaN for mode percentage.
         """
         s = pd.Series([], dtype=object)
         expected = {
@@ -169,7 +163,7 @@ class TestGetCategoricalMetrics:
 
     def test_all_unique_categorical(self):
         """
-        Test that `get_categorical_metrics` correctly handles a categorical series where all values are unique, verifying unique count, mode frequency, mode percentage, null counts, and that any value may be selected as the mode.
+        Test that `get_categorical_metrics` correctly handles a categorical series where all values are unique, verifying unique count, mode frequency and percentage, null statistics, and that any value may be chosen as the mode.
         """
         s = pd.Series(['X', 'Y', 'Z'])
         expected = { # Mode can be any, let's check freq and pct
@@ -190,7 +184,7 @@ class TestCompareColumns:
     @pytest.fixture
     def sample_dfs(self):
         """
-        Return two sample pandas DataFrames with overlapping and distinct columns for testing column comparison functions.
+        Return two sample pandas DataFrames with overlapping and unique columns for testing column comparison functions.
         
         Returns:
             Tuple[pd.DataFrame, pd.DataFrame]: The first DataFrame contains columns 'ID', 'Age', 'City', 'Income', and 'OnlyIn1'; the second contains 'ID', 'Age', 'City', 'Income', and 'OnlyIn2'. The 'City' column in the first DataFrame is categorical.
@@ -215,7 +209,7 @@ class TestCompareColumns:
 
     def test_compare_numerical_columns(self, sample_dfs):
         """
-        Tests that numerical columns are correctly compared between two dataframes, verifying type detection and accuracy of computed metrics for each dataframe.
+        Tests that numerical columns are correctly compared between two dataframes, verifying type detection and accuracy of computed metrics.
         """
         df1, df2 = sample_dfs
         results = compare_columns(df1, df2, ['Age', 'Income'])
@@ -233,9 +227,9 @@ class TestCompareColumns:
 
     def test_compare_categorical_columns(self, sample_dfs):
         """
-        Tests that the `compare_columns` function correctly compares a categorical column between two dataframes.
+        Tests that the `compare_columns` function correctly identifies and compares categorical columns between two DataFrames.
         
-        Verifies that the column is identified as categorical and that the computed metrics for each dataframe match those produced by `get_categorical_metrics`.
+        Verifies that the column type is detected as 'categorical' and that the computed metrics for each DataFrame match those produced by `get_categorical_metrics`.
         """
         df1, df2 = sample_dfs
         results = compare_columns(df1, df2, ['City'])
@@ -247,9 +241,9 @@ class TestCompareColumns:
 
     def test_column_only_in_one_df(self, sample_dfs):
         """
-        Test that columns present only in one of the two dataframes are correctly identified and handled by `compare_columns`.
+        Test comparison of columns that exist only in one of the two dataframes.
         
-        Verifies that the function marks such columns as 'only_in_df1' or 'only_in_df2', computes metrics for the existing column, and returns an appropriate error message for the missing column in the other dataframe.
+        Verifies that columns present exclusively in either df1 or df2 are correctly identified, that metrics are computed for the existing column, and that an appropriate error message is returned for the missing column in the other dataframe.
         """
         df1, df2 = sample_dfs
         results = compare_columns(df1, df2, ['OnlyIn1', 'OnlyIn2'])
@@ -270,7 +264,7 @@ class TestCompareColumns:
 
     def test_column_not_in_any_df(self, sample_dfs):
         """
-        Tests that comparing a column not present in either DataFrame returns a 'not_found' type and appropriate error messages in the metrics for both DataFrames.
+        Tests that comparing a column missing from both dataframes returns a 'not_found' type and appropriate error messages in the metrics for each dataframe.
         """
         df1, df2 = sample_dfs
         results = compare_columns(df1, df2, ['MissingCol'])
@@ -284,7 +278,7 @@ class TestCompareColumns:
         """
         Test that compare_columns correctly identifies and reports columns with differing data types between two DataFrames.
         
-        Verifies that a column present in both DataFrames but with different types is classified as 'mixed_types' and that appropriate error messages are included in the metrics for each DataFrame.
+        Verifies that the function marks the column type as 'mixed_types' and includes error messages specifying the detected types for each DataFrame.
         """
         df1 = pd.DataFrame({'Mixed': [1, 2, 3]})
         df2 = pd.DataFrame({'Mixed': ['A', 'B', 'C']})
@@ -299,7 +293,7 @@ class TestCompareColumns:
 
     def test_compare_empty_columns_list(self, sample_dfs):
         """
-        Test that comparing an empty list of columns between two dataframes returns an empty result.
+        Test that comparing an empty list of columns between two DataFrames returns an empty result.
         """
         df1, df2 = sample_dfs
         results = compare_columns(df1, df2, [])
@@ -307,7 +301,9 @@ class TestCompareColumns:
 
     def test_compare_with_empty_dataframes(self):
         """
-        Test that `compare_columns` correctly handles empty DataFrames by verifying type detection and metric extraction for an empty column.
+        Test that comparing columns in two empty DataFrames returns correct type detection and metrics for the empty column.
+        
+        Verifies that the comparison function handles empty columns by returning appropriate metrics (NaN or zeros) and correctly classifies the column type as numerical or categorical based on inferred dtype.
         """
         df1 = pd.DataFrame({'A': []})
         df2 = pd.DataFrame({'A': []})
@@ -329,9 +325,7 @@ class TestCompareColumns:
 
     def test_compare_column_with_all_nulls(self):
         """
-        Test that `compare_columns` correctly handles columns with all null values in both dataframes for numerical and categorical types.
-        
-        Verifies that the function identifies the correct type, computes metrics using the appropriate metric extraction functions, and accurately reports null counts for each dataframe.
+        Tests that columns containing only null values in both DataFrames are correctly identified as numerical or categorical, and that their metrics reflect all-null data, including accurate null counts.
         """
         df1 = pd.DataFrame({'AllNullNum': pd.Series([None, None], dtype=float), 'AllNullCat': pd.Series([None,None], dtype=object)})
         df2 = pd.DataFrame({'AllNullNum': pd.Series([None, None, None], dtype=float), 'AllNullCat': pd.Series([None,None,None], dtype=object)})

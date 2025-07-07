@@ -10,9 +10,9 @@ logger = logging.getLogger(__name__)
 class StatsNZAPIClient:
     def __init__(self, api_key: str = None, session: requests.Session = None, config: dict = None):
         """
-        Initialize a StatsNZ OData API client with optional API key, session, and configuration.
+        Initialize a StatsNZ OData API client with optional API key authentication and custom session.
         
-        If both an API key and a config dictionary are provided, the direct API key takes precedence. Sets up HTTP headers for authenticated or unauthenticated requests and prepares a requests session for API communication.
+        If an API key is provided directly, it is used; otherwise, the key is loaded from the configuration dictionary if available. Sets up HTTP headers and a requests session for subsequent API calls.
         """
         resolved_api_key = api_key # Direct api_key takes precedence
 
@@ -40,10 +40,10 @@ class StatsNZAPIClient:
 
     def list_collections(self) -> list:
         """
-        Retrieve a list of available collections (datasets) from the StatsNZ OData service root.
+        Retrieve a list of available collections (datasets) from the OData service root.
         
         Returns:
-            list: A list of collection metadata dictionaries, or an empty list if none are found.
+            list: A list of collection details, typically including 'name' and 'url', or an empty list if none are found.
         
         Raises:
             requests.exceptions.HTTPError: If the API request fails.

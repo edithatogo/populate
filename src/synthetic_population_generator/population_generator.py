@@ -17,7 +17,7 @@ SUPPORTED_MODELS = {
 class PopulationSynthesizer:
     def __init__(self, metadata_dict: dict = None, model_name: str = 'FAST_ML', model_kwargs: dict = None):
         """
-        Initialize a PopulationSynthesizer for generating synthetic data using a specified SDV single-table model.
+        Initialize a PopulationSynthesizer instance for generating synthetic data using a selected SDV model.
         
         Parameters:
             metadata_dict (dict, optional): Table metadata to use for the synthesizer. If not provided, metadata will be inferred during fitting.
@@ -46,14 +46,9 @@ class PopulationSynthesizer:
 
     def fit(self, data: pd.DataFrame, metadata_dict: dict = None):
         """
-        Fit the SDV synthesizer model to the provided DataFrame using specified or detected metadata.
+        Fit the selected SDV model to the provided DataFrame using specified or detected metadata.
         
-        Parameters:
-            data (pd.DataFrame): The input data to fit the model on.
-            metadata_dict (dict, optional): Metadata to use for fitting. If not provided, metadata is detected from the data.
-        
-        Raises:
-            ValueError: If the input data is empty.
+        If `metadata_dict` is provided, it is used to configure the model; otherwise, metadata is detected from the input data or taken from the instance if already set. Raises a `ValueError` if the input data is empty. Stores the metadata used for fitting in the instance.
         """
         if data.empty:
             raise ValueError("Input data cannot be empty.")
@@ -109,13 +104,13 @@ class PopulationSynthesizer:
 
     def sample(self, num_rows: int) -> pd.DataFrame:
         """
-        Generate a synthetic population of the specified size using the fitted SDV model.
+        Generate a DataFrame of synthetic samples using the fitted SDV model.
         
         Parameters:
             num_rows (int): Number of synthetic rows to generate.
         
         Returns:
-            pd.DataFrame: DataFrame containing the generated synthetic samples.
+            pd.DataFrame: Synthetic data with the specified number of rows.
         
         Raises:
             RuntimeError: If called before the model has been fitted.
@@ -133,7 +128,7 @@ class PopulationSynthesizer:
         Return the synthesizer's metadata as a dictionary.
         
         Returns:
-            dict: The metadata describing the data schema used for synthesis.
+            dict: Metadata describing the structure and types of the data used for synthesis.
         """
         return self.metadata.to_dict()
 

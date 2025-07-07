@@ -10,9 +10,9 @@ from src.synthetic_population_generator.seed_generator import SeedGenerator
 @pytest.fixture
 def sample_params_config_valid():
     """
-    Return a valid sample parameter configuration dictionary for testing SeedGenerator.
+    Return a valid sample configuration dictionary for initializing a SeedGenerator with 100 rows and diverse column specifications.
     
-    The configuration specifies 100 rows and seven columns, including sequential integer and UUID IDs, numerical columns with Gaussian and lognormal distributions, categorical columns with specified probabilities or uniform distribution, and a datetime column with a defined date range and format.
+    The configuration includes columns for sequential integer IDs, ages (Gaussian-distributed integers), gender (categorical with specified probabilities), city (categorical uniform), income (lognormal-distributed floats), event dates (uniformly distributed datetimes), and UUID IDs.
     """
     return {
         "num_rows": 100,
@@ -53,7 +53,7 @@ def test_seedgenerator_init_success(sample_params_config_valid):
     """
     Test that SeedGenerator initializes successfully with a valid configuration.
     
-    Asserts that the number of rows and columns are set correctly.
+    Verifies that the number of rows and columns are correctly set after initialization.
     """
     generator = SeedGenerator(sample_params_config_valid)
     assert generator.num_rows == 100
@@ -75,14 +75,14 @@ def test_seedgenerator_init_missing_columns():
 
 def test_seedgenerator_init_missing_num_rows():
     """
-    Test that initializing SeedGenerator without a positive integer 'num_rows' in the configuration raises a ValueError.
+    Test that initializing SeedGenerator without a positive integer 'num_rows' in the config raises a ValueError.
     """
     with pytest.raises(ValueError, match="params_config must contain a positive integer 'num_rows'"):
         SeedGenerator({"columns": []})
 
 def test_seedgenerator_init_invalid_num_rows():
     """
-    Test that initializing SeedGenerator with zero or negative 'num_rows' raises a ValueError.
+    Test that initializing SeedGenerator with a non-positive 'num_rows' raises a ValueError.
     """
     with pytest.raises(ValueError, match="params_config must contain a positive integer 'num_rows'"):
         SeedGenerator({"num_rows": 0, "columns": []})
@@ -90,7 +90,7 @@ def test_seedgenerator_init_invalid_num_rows():
 # --- Tests for _generate_sdv_metadata ---
 def test_generate_sdv_metadata(sample_params_config_valid):
     """
-    Test that _generate_sdv_metadata returns a SingleTableMetadata object with correct column metadata for all configured columns.
+    Test that _generate_sdv_metadata returns a SingleTableMetadata object with correct column metadata based on the configuration.
     """
     generator = SeedGenerator(sample_params_config_valid)
     metadata = generator._generate_sdv_metadata()
@@ -106,9 +106,7 @@ def test_generate_sdv_metadata(sample_params_config_valid):
 
 def test_generate_sdv_metadata_missing_name_sdtype(caplog):
     """
-    Test that columns missing 'name' or 'sdtype' are skipped with warnings during SDV metadata generation.
-    
-    Verifies that the resulting metadata contains no columns and that appropriate warning messages are logged for each incomplete column definition.
+    Test that columns missing 'name' or 'sdtype' are skipped during SDV metadata generation and appropriate warnings are logged.
     """
     config = {"num_rows": 10, "columns": [{"name": "col1"}, {"sdtype": "numerical"}]}
     generator = SeedGenerator(config)
@@ -120,7 +118,7 @@ def test_generate_sdv_metadata_missing_name_sdtype(caplog):
 # --- Tests for generate_seed_data ---
 def test_generate_seed_data_correct_rows_cols(sample_params_config_valid):
     """
-    Test that `generate_seed_data` produces a DataFrame with the correct number of rows and columns, and supports overriding the row count.
+    Test that `generate_seed_data` produces a DataFrame with the correct number of rows and columns, and supports overriding the number of rows.
     """
     generator = SeedGenerator(sample_params_config_valid)
     df = generator.generate_seed_data()
@@ -133,7 +131,7 @@ def test_generate_seed_data_correct_rows_cols(sample_params_config_valid):
 
 def test_generate_seed_data_id_integer_sequential(sample_params_config_valid):
     """
-    Test that the generated sequential integer ID column starts at the specified value and increments correctly.
+    Test that the SeedGenerator generates a sequential integer ID column starting at the specified value.
     """
     generator = SeedGenerator(sample_params_config_valid)
     df = generator.generate_seed_data(num_rows=5)
@@ -142,7 +140,7 @@ def test_generate_seed_data_id_integer_sequential(sample_params_config_valid):
 
 def test_generate_seed_data_id_uuid(sample_params_config_valid):
     """
-    Test that the UUID_ID column in generated seed data contains unique and valid UUID strings.
+    Test that the SeedGenerator generates a UUID ID column with unique and valid UUID values.
     """
     generator = SeedGenerator(sample_params_config_valid)
     df = generator.generate_seed_data(num_rows=5)
@@ -152,7 +150,7 @@ def test_generate_seed_data_id_uuid(sample_params_config_valid):
 
 def test_generate_seed_data_numerical_gaussian(sample_params_config_valid):
     """
-    Test that the generated 'Age' column with a Gaussian distribution has the correct data type, mean, standard deviation, and respects specified minimum and maximum constraints.
+    Test that the 'Age' numerical column generated with a Gaussian distribution has correct dtype, mean, standard deviation, and value constraints.
     """
     generator = SeedGenerator(sample_params_config_valid)
     num_rows = 1000 # Larger sample for better statistical check
@@ -167,7 +165,9 @@ def test_generate_seed_data_numerical_gaussian(sample_params_config_valid):
 def test_generate_seed_data_numerical_uniform(sample_params_config_valid):
     # Modify config for uniform
     """
-    Test that the SeedGenerator produces a numerical column with a uniform float distribution within the specified range and expected mean.
+    Test that a numerical column with a uniform distribution and float representation is generated correctly.
+    
+    Verifies that the generated column has float dtype, values within the specified range, and an average near the midpoint.
     """
     config = sample_params_config_valid.copy()
     config['columns'][1]['distribution'] = {"type": "uniform", "low": 20, "high": 50}
@@ -182,7 +182,7 @@ def test_generate_seed_data_numerical_uniform(sample_params_config_valid):
 
 def test_generate_seed_data_numerical_lognormal(sample_params_config_valid):
     """
-    Test that the generated 'Income' column with lognormal distribution has values above the minimum constraint and that the log-transformed data approximates the specified mean and standard deviation.
+    Test that the 'Income' column generated with a lognormal distribution has the correct minimum value and that its log-transformed values have the expected mean and standard deviation.
     """
     generator = SeedGenerator(sample_params_config_valid)
     df = generator.generate_seed_data(num_rows=1000)
@@ -196,7 +196,7 @@ def test_generate_seed_data_numerical_lognormal(sample_params_config_valid):
 
 def test_generate_seed_data_categorical_probabilities(sample_params_config_valid):
     """
-    Test that categorical columns with specified probabilities generate data matching the expected distribution and categories.
+    Test that categorical columns with specified probabilities generate values with approximately correct proportions.
     """
     generator = SeedGenerator(sample_params_config_valid)
     df = generator.generate_seed_data(num_rows=1000)
@@ -209,7 +209,7 @@ def test_generate_seed_data_categorical_probabilities(sample_params_config_valid
 
 def test_generate_seed_data_categorical_uniform(sample_params_config_valid):
     """
-    Test that the generated categorical column with uniform distribution produces approximately equal proportions for each category.
+    Test that the 'City' categorical column is generated with approximately uniform probabilities for each category.
     """
     generator = SeedGenerator(sample_params_config_valid)
     df = generator.generate_seed_data(num_rows=1000)
@@ -222,7 +222,9 @@ def test_generate_seed_data_categorical_uniform(sample_params_config_valid):
 
 def test_generate_seed_data_datetime_uniform(sample_params_config_valid):
     """
-    Test that the SeedGenerator produces a datetime column with uniform distribution within the specified date range and correct dtype.
+    Test that the SeedGenerator generates a datetime column with uniform distribution within the specified date range.
+    
+    Verifies that the generated 'EventDate' column is of datetime type and all values fall between the configured start and end dates.
     """
     generator = SeedGenerator(sample_params_config_valid)
     df = generator.generate_seed_data(num_rows=100)
@@ -236,7 +238,7 @@ def test_generate_seed_data_datetime_uniform(sample_params_config_valid):
 # --- Error Handling Tests for generate_seed_data ---
 def test_generate_seed_data_invalid_num_rows_arg():
     """
-    Test that generate_seed_data raises a ValueError when num_rows argument is zero.
+    Test that generate_seed_data raises ValueError when num_rows argument is zero.
     """
     generator = SeedGenerator({"num_rows": 10, "columns": []})
     with pytest.raises(ValueError, match="Number of rows to generate must be positive"):
@@ -262,7 +264,7 @@ def test_generate_seed_data_unsupported_numerical_dist():
 
 def test_generate_seed_data_missing_categories():
     """
-    Test that a ValueError is raised when a categorical column configuration is missing the required 'categories' list.
+    Test that generate_seed_data raises a ValueError when a categorical column is missing a valid 'categories' list in its distribution configuration.
     """
     config = {"num_rows": 1, "columns": [{"name": "Gender", "sdtype": "categorical", "distribution": {"type": "categorical_probabilities"}}]}
     generator = SeedGenerator(config)
@@ -283,7 +285,7 @@ def test_generate_seed_data_mismatched_probs():
 
 def test_generate_seed_data_probs_not_sum_to_one():
     """
-    Test that a ValueError is raised if categorical probabilities do not sum to 1 when generating seed data.
+    Test that a ValueError is raised if categorical probabilities do not sum to 1 in the column configuration.
     """
     config = {"num_rows": 1, "columns": [{
         "name": "Gender", "sdtype": "categorical",
@@ -313,7 +315,7 @@ def test_generate_seed_data_datetime_missing_dates():
 
 def test_generate_seed_data_datetime_invalid_date_format():
     """
-    Test that generate_seed_data raises a ValueError when the datetime column's start_date or end_date has an invalid format.
+    Test that generate_seed_data raises a ValueError when the datetime column's start or end date has an invalid format.
     """
     config = {"num_rows": 1, "columns": [{"name": "DT", "sdtype": "datetime", "distribution": {"type": "uniform_datetime", "start_date":"invalid", "end_date":"2023-01-01"}}]}
     generator = SeedGenerator(config)
@@ -322,7 +324,7 @@ def test_generate_seed_data_datetime_invalid_date_format():
 
 def test_generate_seed_data_datetime_start_after_end():
     """
-    Test that a ValueError is raised when the start_date is after the end_date for a uniform_datetime column.
+    Test that generate_seed_data raises a ValueError when the start_date is after the end_date in a datetime column configuration.
     """
     config = {"num_rows": 1, "columns": [{"name": "DT", "sdtype": "datetime", "distribution": {"type": "uniform_datetime", "start_date":"2023-01-01", "end_date":"2022-01-01"}}]}
     generator = SeedGenerator(config)
@@ -331,7 +333,7 @@ def test_generate_seed_data_datetime_start_after_end():
 
 def test_generate_seed_data_unknown_sdtype(caplog):
     """
-    Test that generating seed data with an unknown sdtype logs a warning and produces a column of null values.
+    Test that generating seed data with an unknown sdtype logs a warning and produces a column of null values with the correct length.
     """
     config = {"num_rows": 2, "columns": [{"name": "Mystery", "sdtype": "unknown_type"}]}
     generator = SeedGenerator(config)

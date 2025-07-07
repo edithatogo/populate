@@ -11,10 +11,10 @@ from src.synthetic_population_generator.utils import load_config, setup_logging
 @pytest.fixture
 def mock_default_config():
     """
-    Return a default configuration dictionary with a `None` API key and logging level set to `"INFO"`.
+    Return a default configuration dictionary with placeholder values for API key and logging level.
     
     Returns:
-        dict: Default configuration for Stats NZ API and logging settings.
+        dict: Default configuration with 'statsnz_api' and 'logging' sections.
     """
     return {
         "statsnz_api": {"api_key": None},
@@ -23,7 +23,7 @@ def mock_default_config():
 
 def test_load_config_success(tmp_path, mock_default_config):
     """
-    Verify that `load_config` correctly loads and returns configuration from a valid YAML file.
+    Verify that `load_config` correctly loads and returns the contents of a valid YAML configuration file.
     """
     config_content = {
         "statsnz_api": {"api_key": "test_key_123"},
@@ -67,7 +67,9 @@ def test_load_config_empty_file(tmp_path, caplog, mock_default_config):
 
 def test_load_config_malformed_yaml(tmp_path, caplog, mock_default_config):
     """
-    Test that loading a malformed YAML configuration file results in the default configuration being returned and appropriate error logs being emitted.
+    Test that loading a malformed YAML configuration file logs an error and returns the default configuration.
+    
+    Verifies that error messages about YAML parsing and fallback to the default configuration are present in the logs.
     """
     config_file = tmp_path / "malformed_config.yaml"
     config_file.write_text("statsnz_api: api_key: 'abc'\nlogging: level: 'INFO' but this is bad yaml")
@@ -114,7 +116,9 @@ def test_setup_logging_default_level(mock_basic_config):
 
 def test_setup_logging_custom_level_int():
     """
-    Test that setup_logging correctly applies a custom integer log level such as logging.DEBUG.
+    Test that setup_logging configures logging with a custom integer log level.
+    
+    Verifies that passing an integer log level (such as logging.DEBUG) to setup_logging results in logging.basicConfig being called with the correct level.
     """
     with patch('logging.basicConfig') as mock_basic_config:
         setup_logging(level=logging.DEBUG)
@@ -124,9 +128,7 @@ def test_setup_logging_custom_level_int():
 
 @patch('logging.basicConfig')
 def test_setup_logging_custom_level_str(mock_basic_config):
-    """
-    Test that setup_logging correctly sets the logging level when provided a custom string level such as "DEBUG".
-    """
+    """Test setup_logging with a custom string level (e.g., "DEBUG")."""
     setup_logging(log_level_str="DEBUG")
     mock_basic_config.assert_called_once()
     _, kwargs = mock_basic_config.call_args
@@ -135,7 +137,7 @@ def test_setup_logging_custom_level_str(mock_basic_config):
 @patch('logging.basicConfig')
 def test_setup_logging_invalid_level_str(mock_basic_config, caplog):
     """
-    Test that setup_logging falls back to the default log level and emits a warning when given an invalid log level string.
+    Test that setup_logging falls back to the specified default log level and logs a warning when given an invalid log level string.
     """
     with caplog.at_level(logging.WARNING):
         setup_logging(log_level_str="INVALID_LEVEL", default_level=logging.ERROR) # Specify a different default for clarity
@@ -148,7 +150,7 @@ def test_setup_logging_invalid_level_str(mock_basic_config, caplog):
 @patch('logging.basicConfig')
 def test_setup_logging_removes_existing_handlers(mock_basic_config):
     """
-    Verify that calling setup_logging results in reconfiguration of root logger handlers by invoking logging.basicConfig, ensuring any existing handlers are replaced.
+    Verify that calling setup_logging triggers logging.basicConfig, which replaces any existing handlers on the root logger.
     """
     # Add a dummy handler to the root logger
     root_logger = logging.getLogger()
@@ -181,9 +183,9 @@ def test_setup_logging_removes_existing_handlers(mock_basic_config):
 def test_utils_main_block(mock_setup_logging, mock_load_config, caplog):
     # Mock what load_config would return
     """
-    Test that the __main__ block in the utils module loads configuration, sets up logging, and logs expected messages.
+    Test that the __main__ block in utils.py loads configuration, sets up logging, and logs expected messages.
     
-    This test mocks the configuration loading and logging setup functions, executes the module as a script, and verifies that the correct calls and log messages occur, including masking of sensitive API keys.
+    This test mocks the `load_config` and `setup_logging` functions, executes the module as `__main__`, and verifies that configuration loading, logging setup, and sensitive information masking occur as expected in the logs.
     """
     mock_load_config.return_value = {
         "logging": {"level": "WARNING"},
@@ -213,7 +215,10 @@ from src.synthetic_population_generator.utils import filter_dataframe
 @pytest.fixture
 def sample_df_for_filtering():
     """
-    Return a sample Pandas DataFrame for testing, containing columns for name, age, city, income, and validity status.
+    Create and return a sample Pandas DataFrame for testing, containing columns for name, age, city, income, and validity status.
+    
+    Returns:
+        DataFrame: A DataFrame with sample data for use in filter-related tests.
     """
     data = {
         'name': ['Alice', 'Bob', 'Charlie', 'David', 'Eve', 'Frank'],
@@ -233,7 +238,7 @@ def test_filter_dataframe_no_conditions(sample_df_for_filtering):
 
 def test_filter_dataframe_exact_match_string(sample_df_for_filtering):
     """
-    Test that `filter_dataframe` correctly filters rows where the 'city' column matches the string 'Auckland'.
+    Test that `filter_dataframe` correctly filters rows by exact string match in a specified column.
     """
     conditions = {"city": "Auckland"}
     df_filtered = filter_dataframe(sample_df_for_filtering, conditions)
@@ -245,7 +250,7 @@ def test_filter_dataframe_exact_match_string(sample_df_for_filtering):
 
 def test_filter_dataframe_exact_match_int(sample_df_for_filtering):
     """
-    Test that `filter_dataframe` correctly filters rows where the 'age' column matches the integer value 30.
+    Test that `filter_dataframe` correctly filters rows by exact integer match on the 'age' column.
     """
     conditions = {"age": 30}
     df_filtered = filter_dataframe(sample_df_for_filtering, conditions)
@@ -257,7 +262,7 @@ def test_filter_dataframe_exact_match_int(sample_df_for_filtering):
 
 def test_filter_dataframe_exact_match_bool(sample_df_for_filtering):
     """
-    Test that filter_dataframe correctly filters rows based on an exact boolean match condition.
+    Test that `filter_dataframe` correctly filters rows based on an exact boolean match condition.
     """
     conditions = {"valid": True}
     df_filtered = filter_dataframe(sample_df_for_filtering, conditions)
@@ -275,7 +280,7 @@ def test_filter_dataframe_list_inclusion(sample_df_for_filtering):
 
 def test_filter_dataframe_comparison_gt(sample_df_for_filtering):
     """
-    Test that filter_dataframe correctly filters rows where the 'age' column is greater than 28.
+    Test that `filter_dataframe` correctly filters rows where the 'age' column is greater than 28.
     """
     conditions = {"age": [">", 28]}
     df_filtered = filter_dataframe(sample_df_for_filtering, conditions)
@@ -293,7 +298,7 @@ def test_filter_dataframe_comparison_lte(sample_df_for_filtering):
 
 def test_filter_dataframe_comparison_eq(sample_df_for_filtering): # Using '==' operator
     """
-    Test that filter_dataframe correctly filters rows where the 'age' column is equal to 30 using the '==' operator.
+    Test that `filter_dataframe` correctly filters rows where the 'age' column is equal to 30 using the '==' operator.
     """
     conditions = {"age": ["==", 30]}
     df_filtered = filter_dataframe(sample_df_for_filtering, conditions)
@@ -311,7 +316,7 @@ def test_filter_dataframe_comparison_ne(sample_df_for_filtering):
 
 def test_filter_dataframe_multiple_conditions_and_logic(sample_df_for_filtering):
     """
-    Test that filter_dataframe correctly applies multiple filter conditions with logical AND.
+    Test that filter_dataframe correctly applies multiple conditions with AND logic.
     """
     conditions = {"city": "Auckland", "age": [">", 22]} # Frank and Alice
     df_filtered = filter_dataframe(sample_df_for_filtering, conditions)
@@ -320,7 +325,7 @@ def test_filter_dataframe_multiple_conditions_and_logic(sample_df_for_filtering)
 
 def test_filter_dataframe_multiple_conditions_complex(sample_df_for_filtering):
     """
-    Test that `filter_dataframe` correctly applies multiple complex filter conditions, including list inclusion and comparison operators, and returns only rows matching all criteria.
+    Test that filter_dataframe correctly applies multiple complex conditions with mixed operators and list inclusion, returning only rows that satisfy all criteria.
     """
     conditions = {
         "city": ["Wellington", "Auckland"], # Bob, Eve (Wellington), Alice, Charlie, Frank (Auckland)
@@ -333,7 +338,7 @@ def test_filter_dataframe_multiple_conditions_complex(sample_df_for_filtering):
 
 def test_filter_dataframe_empty_result(sample_df_for_filtering):
     """
-    Test that filtering a DataFrame with conditions that match no rows returns an empty DataFrame.
+    Test that filtering a DataFrame with conditions that yield no matches returns an empty DataFrame.
     """
     conditions = {"name": "Zaphod"}
     df_filtered = filter_dataframe(sample_df_for_filtering, conditions)
@@ -341,13 +346,16 @@ def test_filter_dataframe_empty_result(sample_df_for_filtering):
 
 def test_filter_dataframe_column_not_found(sample_df_for_filtering):
     """
-    Test that filtering a DataFrame with a non-existent column raises a ValueError.
+    Test that filter_dataframe raises a ValueError when a specified column does not exist in the DataFrame.
     """
     conditions = {"non_existent_column": "value"}
     with pytest.raises(ValueError, match="Column 'non_existent_column' not found in DataFrame"):
         filter_dataframe(sample_df_for_filtering, conditions)
 
 def test_filter_dataframe_invalid_input_df():
+    """
+    Test that filter_dataframe raises a TypeError when the input is not a Pandas DataFrame.
+    """
     with pytest.raises(TypeError, match="Input 'df' must be a Pandas DataFrame."):
         filter_dataframe("not_a_dataframe", {})
 
@@ -365,9 +373,7 @@ def test_filter_dataframe_invalid_operator_in_list(sample_df_for_filtering):
     # For a more strict test, filter_dataframe would need to validate operator_str itself.
     # For now, we test an operator that's definitely not in the list.
     """
-    Test that filter_dataframe returns an empty DataFrame when given an unsupported operator string in filter conditions.
-    
-    This verifies that the function does not raise an error but instead applies list inclusion logic, resulting in no matches.
+    Test that filter_dataframe returns an empty DataFrame when given an unsupported operator string in the conditions list.
     """
     conditions = {"age": ["is_greater_than", 28]} # "is_greater_than" is not a supported operator string
     # This will currently fall into the 'exact match' or 'list inclusion' case.
@@ -381,7 +387,7 @@ def test_filter_dataframe_invalid_operator_in_list(sample_df_for_filtering):
 
 def test_filter_dataframe_logs_application(sample_df_for_filtering, caplog):
     """
-    Test that filter_dataframe logs the applied filter conditions and the result row counts at INFO level.
+    Test that `filter_dataframe` logs the application of filter conditions and the completion message with row counts.
     """
     conditions = {"age": [">", 30]}
     with caplog.at_level(logging.INFO):
@@ -405,7 +411,7 @@ from src.synthetic_population_generator.utils import combine_dataframes
 @pytest.fixture
 def df1():
     """
-    Return a sample DataFrame with columns 'A' and 'B' for testing purposes.
+    Create a sample DataFrame with columns 'A' and 'B' for testing purposes.
     
     Returns:
         DataFrame: A DataFrame with two rows and columns 'A' (integers) and 'B' (strings).
@@ -418,7 +424,7 @@ def df2():
     Return a sample DataFrame with columns 'A' and 'B' for testing purposes.
     
     Returns:
-        DataFrame: A Pandas DataFrame with values {'A': [3, 4], 'B': ['z', 'w']}.
+        DataFrame: A DataFrame with values {'A': [3, 4], 'B': ['z', 'w']}.
     """
     return pd.DataFrame({'A': [3, 4], 'B': ['z', 'w']})
 
@@ -428,7 +434,7 @@ def df3_different_cols():
     Return a sample DataFrame with columns 'C' and 'D' for testing purposes.
     
     Returns:
-        DataFrame: A Pandas DataFrame with columns 'C' (integers) and 'D' (strings).
+        DataFrame: A DataFrame with columns 'C' (integers) and 'D' (strings).
     """
     return pd.DataFrame({'C': [10, 20], 'D': ['p', 'q']})
 
@@ -457,9 +463,7 @@ def test_combine_dataframes_with_sort_and_different_cols(df1, df3_different_cols
     # pd.concat with sort=True might be deprecated or behavior changed.
     # Default behavior of pd.concat(sort=False) is usually what's wanted.
     """
-    Test combining DataFrames with different columns using the `sort` parameter.
-    
-    Verifies that combining DataFrames with non-overlapping columns includes all columns in the result and that missing values are represented as NaN.
+    Test that combining DataFrames with different columns and sort=True includes all columns and places NaN in missing values.
     """
     combined = combine_dataframes([df1, df3_different_cols], sort=True) # sort=True might not do much here
     assert len(combined) == 4

@@ -11,8 +11,7 @@ class SeedGenerator:
         """
         Initialize a SeedGenerator instance with a parameter configuration dictionary.
         
-        Validates that the configuration includes a positive integer 'num_rows' and a list of column definitions under 'columns'.
-        Raises a TypeError or ValueError if the configuration is invalid.
+        Validates that the configuration includes a positive integer 'num_rows' and a list of column definitions under 'columns'. Raises an error if the configuration is invalid.
         """
         if not isinstance(params_config, dict):
             raise TypeError("params_config must be a dictionary.")
@@ -30,7 +29,7 @@ class SeedGenerator:
         Create an SDV SingleTableMetadata object from the column definitions in the parameter configuration.
         
         Returns:
-            SingleTableMetadata: Metadata object describing the table schema for SDV, including column types, PII flags, and optional representations.
+            SingleTableMetadata: The metadata object describing the table schema for SDV, with columns added according to the configuration.
         """
         metadata = SingleTableMetadata()
         logger.debug("Generating SDV metadata from parameters...")
@@ -58,9 +57,9 @@ class SeedGenerator:
 
     def generate_seed_data(self, num_rows: int = None) -> pd.DataFrame:
         """
-        Generate a synthetic seed dataset as a Pandas DataFrame according to the parameter configuration.
+        Generate synthetic seed data as a Pandas DataFrame according to the parameter configuration.
         
-        Each column is generated independently based on its specified type and distribution, supporting IDs (sequential or UUID), numerical (Gaussian, uniform, lognormal), categorical (uniform or probability-weighted), and datetime (uniform between dates) columns. The number of rows can be overridden.
+        Each column is generated independently based on its specified type and distribution, supporting 'id', 'numerical', 'categorical', and 'datetime' columns with various distribution options. The number of rows can be overridden by the `num_rows` argument.
         
         Parameters:
             num_rows (int, optional): Number of rows to generate. If not provided, uses the value from the initial configuration.
@@ -69,7 +68,7 @@ class SeedGenerator:
             pd.DataFrame: DataFrame containing the generated synthetic seed data.
         
         Raises:
-            ValueError: If the configuration for a column is invalid or a specified distribution type is unsupported.
+            ValueError: If the number of rows is not positive, or if column parameters or distribution types are invalid or unsupported.
         """
         target_num_rows = num_rows if num_rows is not None and num_rows > 0 else self.num_rows
         if target_num_rows <= 0:

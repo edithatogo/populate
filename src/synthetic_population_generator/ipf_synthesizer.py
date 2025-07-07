@@ -15,9 +15,22 @@ class IPFSynthesizer:
                  total_population_target: float = None,
                  config: dict = None):
         """
-                 Initialize the IPFSynthesizer with seed microdata, marginal constraints, and IPF parameters.
+                 Initialize the IPFSynthesizer with seed microdata and marginal constraints for Iterative Proportional Fitting.
                  
-                 Validates and stores the seed DataFrame, constraint DataFrames, constraint keys, and value columns. Determines IPF parameters (`max_iterations`, `tolerance`) from arguments, configuration, or defaults. Initializes uniform weights for the seed data and sets the total population target, defaulting to the sum of the first constraint if not provided. Prepares the synthesizer for fitting and sampling synthetic populations.
+                 Validates and copies input data, sets up constraint mappings, and resolves IPF parameters from arguments, configuration, or defaults. Initializes weights and determines the total population target for scaling.
+                 
+                 Parameters:
+                     seed_df (pd.DataFrame): Microdata to be reweighted, containing all columns referenced in constraint_keys.
+                     constraint_dfs (list of pd.DataFrame): Marginal constraint tables, one per constraint.
+                     constraint_keys (list of list of str): For each constraint, the columns mapping seed_df to the constraint's dimensions.
+                     constraint_value_cols (list of str): For each constraint, the column in the constraint DataFrame holding target counts.
+                     max_iterations (int, optional): Maximum number of IPF iterations. If not provided, resolved from config or defaults to 100.
+                     tolerance (float, optional): Convergence threshold for IPF. If not provided, resolved from config or defaults to 1e-4.
+                     total_population_target (float, optional): If set, scales final weights to sum to this value; otherwise, uses the sum of the first constraint table.
+                     config (dict, optional): Optional configuration dictionary for parameter overrides.
+                 
+                 Raises:
+                     ValueError: If input validation fails for any argument.
                  """
         # --- Input Validations ---
         if not isinstance(seed_df, pd.DataFrame) or seed_df.empty:
@@ -85,11 +98,9 @@ class IPFSynthesizer:
 
     def fit(self):
         """
-        Adjusts the weights on the seed microdata using Iterative Proportional Fitting (IPF) to match the specified marginal constraints.
+        Run the Iterative Proportional Fitting (IPF) algorithm to adjust seed data weights so that their weighted marginals match the specified constraints.
         
-        The method updates `self.weights` in place by iteratively scaling weights so that the weighted marginals of the seed data align with the target values in the constraint DataFrames. Convergence is determined by the maximum absolute difference between weighted marginals and targets across all constraints falling below the specified tolerance, or by reaching the maximum number of iterations. If a total population target is set, weights are rescaled to match it after each iteration.
-        
-        Logs warnings if categories in the constraints are not represented in the seed data or if all weights become zero. Marks the instance as converged if the tolerance criterion is met.
+        Updates the internal weights in place, iterating until convergence within the specified tolerance or until the maximum number of iterations is reached. Handles cases where categories are missing in the seed or constraint data, and logs warnings for potential issues such as non-convergence or zero weights.
         """
         logger.info("Starting IPF fit process...")
         if self.seed_df.empty or not self.constraint_dfs:
@@ -203,16 +214,16 @@ class IPFSynthesizer:
 
     def sample(self, num_rows: int) -> pd.DataFrame:
         """
-        Generate a synthetic sample from the seed data using the fitted IPF weights.
+        Generate a synthetic population by sampling from the seed DataFrame according to the fitted IPF weights.
         
         Parameters:
             num_rows (int): Number of synthetic records to generate.
         
         Returns:
-            pd.DataFrame: DataFrame containing the sampled synthetic population.
+            pd.DataFrame: Synthetic population sampled with replacement from the seed data, weighted by the fitted IPF weights.
         
         Raises:
-            RuntimeError: If the IPF model has not been fitted with `fit()`.
+            RuntimeError: If the IPF model has not been fitted prior to sampling.
         """
         if self.weights is None or self.weights.empty or self.iterations_done_ == 0:
             raise RuntimeError("IPF model has not been fitted yet. Call fit() first.")
