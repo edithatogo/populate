@@ -57,6 +57,15 @@ ipf_synthesizer:
     pip install -r requirements-dev.txt
     ```
 
+### Installing from a Built Package (Advanced)
+
+If you have built the package from source (e.g., using `python -m build`), you will find `.whl` (wheel) and `.tar.gz` (sdist) files in a `dist/` directory. You can install the package directly from the wheel file:
+
+```bash
+pip install dist/synthetic_population_generator-<version>-py3-none-any.whl
+```
+Replace `<version>` with the actual version number of the built package. This method is typically used for testing local builds or for distribution in environments without PyPI access. For general use, installing from PyPI (once published) or from source as described above is recommended.
+
 ## Basic Workflow
 
 The tool can be used as a Python library or via its Command Line Interface (CLI).
@@ -485,9 +494,9 @@ The `populate` CLI provides commands for common operations. Ensure you have inst
         *   `--file1 FILE_PATH`: (Required) Path to the first CSV dataset (e.g., baseline or real data).
         *   `--file2 FILE_PATH`: (Required) Path to the second CSV dataset (e.g., synthetic data).
         *   `--columns "COL_LIST"`: (Required) Comma-separated string of column names to compare.
-    *   **Output:** The command prints a human-readable text report to the console, showing side-by-side metrics for each compared column. Metrics include mean, std, median, min, max, null counts for numerical columns, and unique counts, mode, mode frequency, null counts for categorical columns.
+    *   **Output:** The command prints a human-readable text report to the console, showing side-by-side metrics for each compared column. Metrics include mean, std, median, min, max, null counts for numerical columns, and unique counts, mode, mode frequency, null counts for categorical columns. The report also indicates the comparison type (e.g., numerical, categorical) and data types of the columns in each file.
 
-10. **`enhance-attributes`**: Enhances an existing population dataset by synthesizing additional or improved attributes using SDV models.
+11. **`enhance-attributes`**: Enhances an existing population dataset by synthesizing additional or improved attributes using SDV models.
     ```bash
     populate enhance-attributes --input-pop <base_population.csv> --config <sdv_enhance_config.yaml> -o <enhanced_population.csv>
     ```
@@ -524,6 +533,21 @@ The `populate` CLI provides commands for common operations. Ensure you have inst
         *   `--input-pop FILEPATH`: (Required) Path to the base input population CSV.
         *   `--config FILEPATH` or `-cfg FILEPATH`: (Required) Path to the YAML configuration file for attribute enhancement.
         *   `-o, --output-pop FILEPATH`: (Required) Path to save the output CSV with enhanced attributes.
+
+11. **`compare-data`**: Compares specified columns between two CSV datasets.
+    ```bash
+    populate compare-data --file1 <file1.csv> --file2 <file2.csv> --columns "col1,col2,..."
+    ```
+    *   **Purpose:** Useful for evaluating the similarity between two datasets, such as a real dataset and a synthetic one, or two different synthetic cohorts. It calculates and displays key summary statistics side-by-side for the specified columns.
+    *   **Example:**
+        ```bash
+        populate compare-data --file1 real_data.csv --file2 synthetic_data.csv --columns "Age,Income,Region"
+        ```
+    *   **Key Options:**
+        *   `--file1 FILE_PATH`: (Required) Path to the first CSV dataset (e.g., baseline or real data).
+        *   `--file2 FILE_PATH`: (Required) Path to the second CSV dataset (e.g., synthetic data).
+        *   `--columns "COL_LIST"`: (Required) Comma-separated string of column names to compare.
+    *   **Output:** The command prints a human-readable text report to the console, showing side-by-side metrics for each compared column. Metrics include mean, std, median, min, max, null counts for numerical columns, and unique counts, mode, mode frequency, null counts for categorical columns. The report also indicates the comparison type (e.g., numerical, categorical) and data types of the columns in each file.
 
 ---
 ### Workflow Example: Generating a Population with IPF using StatsNZ Aggregate Data

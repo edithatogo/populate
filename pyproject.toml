@@ -6,13 +6,13 @@ build-backend = "setuptools.build_meta"
 name = "synthetic-population-generator"
 version = "0.1.0"
 authors = [
-  { name="[Your Name/Org]", email="[your_email@example.com]" },
+  { name="Your Name or Org", email="your_email@example.com" }, # REMOVED Brackets for placeholder
 ]
-description = "A tool to generate synthetic populations using StatsNZ data and SDV."
+description = "A comprehensive Python tool for generating synthetic population microdata using Iterative Proportional Fitting (IPF), Synthetic Data Vault (SDV) models, and parameter-driven seed generation. Includes utilities for data ingestion from StatsNZ and ABS APIs, cohort analysis, data comparison, and quality evaluation."
 readme = "README.md"
 requires-python = ">=3.8"
 license = { file = "LICENSE" }
-keywords = ["synthetic data", "population synthesis", "sdv", "statistics new zealand", "microsimulation"]
+keywords = ["synthetic data", "population synthesis", "sdv", "ipf", "iterative proportional fitting", "statistics new zealand", "statsnz", "abs", "australian bureau of statistics", "microsimulation", "data generation"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Science/Research",
@@ -32,6 +32,8 @@ dependencies = [
     "pandas>=1.5.0,<3.0.0",
     "requests>=2.25.0,<3.0.0",
     "sdv>=1.0.0,<2.0.0", # Ensure this matches requirements.txt
+    "click>=8.0,<9.0",
+    "PyYAML>=5.4,<7.0",
 ]
 
 [project.optional-dependencies]
@@ -47,7 +49,7 @@ dev = [
     "ipykernel",
     "requests-mock>=1.9.0,<2.0.0",
     "pre-commit>=3.0.0,<4.0.0",
-    "click>=8.0,<9.0", # Added click here as well
+    # click is now in main dependencies
 ]
 
 [project.scripts]
@@ -119,4 +121,3 @@ fail_under = 80 # Example: enforce 80% coverage. Adjust as needed. Set to 0 to d
 # If using pre-commit, you can configure its hooks here or in .pre-commit-config.yaml
 # [tool.pre-commit]
 # ...
-```

@@ -170,6 +170,73 @@ Allows selection from supported SDV single-table synthesizers.
     *   **Returns:** `dict` representing the SDV `SingleTableMetadata` in dictionary format.
 
 ---
+## `src.synthetic_population_generator.seed_generator`
+
+This module provides tools for generating seed microdata based on user-defined parameters.
+
+### Class `SeedGenerator`
+
+```python
+SeedGenerator(params_config: dict)
+```
+
+Generates seed data based on a detailed configuration dictionary, typically loaded from a YAML file.
+This class allows for the creation of synthetic datasets with specified column structures,
+data types, and distributions without requiring an existing real dataset as input.
+
+**Parameters:**
+
+*   `params_config` (dict): A dictionary containing the configuration for seed generation.
+    Expected structure:
+    ```yaml
+    dataset_name: str
+    description: str (optional)
+    num_rows: int (default number of rows, can be overridden in `generate_seed_data`)
+    columns: list
+      - name: str (column name)
+        sdtype: str (SDV sdtype: "numerical", "categorical", "datetime", "id", "boolean")
+        parameters: dict (specific to sdtype)
+          # For numerical:
+          subtype: "integer" | "float" (optional)
+          distribution: "gaussian" | "uniform" | "lognormal" | "beta" | "gamma" | "custom_list" (optional, default uniform)
+          min: float (for uniform, or general clip)
+          max: float (for uniform, or general clip)
+          mean: float (for gaussian)
+          std: float (for gaussian)
+          alpha: float (for beta, gamma)
+          beta: float (for beta)
+          # For categorical:
+          categories: list[str|int|float]
+          probabilities: list[float] (optional, sum to 1)
+          # For datetime:
+          format: str (e.g., "%Y-%m-%d")
+          start: str (start date string, parsable by format)
+          end: str (end date string, parsable by format)
+          # For id:
+          id_type: "integer_sequential" | "uuid"
+          # For boolean:
+          true_probability: float (optional, default 0.5)
+    ```
+
+**Attributes:**
+
+*   `params_config` (dict): The validated and processed configuration dictionary.
+*   `num_rows` (int): The default number of rows to generate, taken from `params_config`.
+*   `columns_config` (list): The list of column configurations.
+
+**Methods:**
+
+*   `generate_seed_data(num_rows: int = None) -> pd.DataFrame`
+    *   Generates the seed DataFrame based on the loaded configuration.
+    *   **Parameters:**
+        *   `num_rows` (int, optional): Number of rows to generate. If provided, this
+                                       overrides the `num_rows` specified in the initial
+                                       `params_config`. If not provided, the `num_rows`
+                                       from `params_config` is used.
+    *   **Returns:** `pd.DataFrame` - The generated seed data.
+    *   **Raises:** `ValueError` if `num_rows` is not specified either in `params_config`
+                    or as an argument, or if column parameters are invalid/missing.
+---
 
 ## `src.synthetic_population_generator.utils`
 
@@ -445,6 +512,7 @@ Compares specified columns between two DataFrames and returns a dictionary of me
     The `type` key indicates the determined type for comparison or the status of the column's presence.
     `df1_metrics` and `df2_metrics` contain the statistical summaries for the column from each DataFrame,
     or an error message if the column is missing, not comparable, or an error occurred during metric calculation.
+    The `comparison_type` key indicates how the comparison was made (e.g., 'numerical', 'categorical', 'type_mismatch', 'missing_in_df1', etc.).
 
 ---
 
