@@ -18,14 +18,9 @@ class AttributeEnhancer:
     """
     def __init__(self, base_pop_df: pd.DataFrame, config_path: str):
         """
-        Initializes the AttributeEnhancer.
-
-        Args:
-            base_pop_df (pd.DataFrame): The base population DataFrame.
-            config_path (str): Path to the YAML configuration file detailing the enhancement process.
-
-        Raises:
-            AttributeEnhancerError: If config file cannot be loaded or is invalid.
+        Initialize the AttributeEnhancer with a base population DataFrame and a YAML configuration file.
+        
+        Validates the input DataFrame and loads the enhancement configuration, raising an AttributeEnhancerError if the inputs are invalid or the configuration cannot be loaded or parsed.
         """
         if not isinstance(base_pop_df, pd.DataFrame) or base_pop_df.empty:
             raise AttributeEnhancerError("Input base_pop_df must be a non-empty Pandas DataFrame.")
@@ -49,7 +44,12 @@ class AttributeEnhancer:
         self._validate_config()
 
     def _validate_config(self):
-        """Validates the loaded enhancement configuration."""
+        """
+        Validate the enhancement configuration for required structure and consistency.
+        
+        Raises:
+            AttributeEnhancerError: If required keys are missing, lists are empty or incorrectly typed, synthesized column definitions are invalid, model settings are incomplete, or specified fitting columns do not exist in the base DataFrame.
+        """
         required_keys = ['base_columns_for_fitting', 'columns_to_synthesize', 'sdv_model_settings']
         for key in required_keys:
             if key not in self.config:
@@ -83,7 +83,10 @@ class AttributeEnhancer:
 
     def _construct_sdv_metadata(self) -> dict:
         """
-        Constructs SDV metadata dictionary based on the configuration for columns to fit and synthesize.
+        Builds an SDV metadata dictionary for the columns specified in the configuration, combining auto-detected metadata for fitting columns with explicit metadata for synthesized columns.
+        
+        Returns:
+            dict: The constructed SDV metadata dictionary for use in model fitting and synthesis.
         """
         metadata_dict = {'columns': {}}
 
@@ -125,13 +128,15 @@ class AttributeEnhancer:
 
     def enhance(self) -> pd.DataFrame:
         """
-        Performs the attribute enhancement process.
-
+        Enhances the base population DataFrame by synthesizing and integrating additional or updated attributes using an SDV model.
+        
+        The method fits an SDV model on specified base columns, samples synthetic data for the configured attributes, and merges the synthesized columns into a copy of the original DataFrame. Existing columns may be overwritten, and new columns may be added as defined in the configuration.
+        
         Returns:
-            pd.DataFrame: The enhanced population DataFrame.
-
+            pd.DataFrame: The enhanced DataFrame containing synthesized attributes.
+        
         Raises:
-            AttributeEnhancerError: If any step in the enhancement process fails.
+            AttributeEnhancerError: If SDV model fitting or sampling fails.
         """
         logger.info(f"Starting attribute enhancement for {self.num_base_rows} records.")
 
