@@ -485,6 +485,11 @@ def test_combine_dataframes_with_source_column(df1, df2):
     assert source_col_name not in df2.columns
 
 def test_combine_dataframes_with_source_column_existing_col_warning(df1, caplog):
+    """
+    Test that combine_dataframes overwrites an existing source column and logs a warning when source_column_name matches an existing column.
+    
+    Verifies that the warning message is logged and the source column contains the correct DataFrame indices after combining.
+    """
     df1_copy = df1.copy()
     source_col_name = "A" # Existing column name
     df_other = pd.DataFrame({'C': [5,6]})

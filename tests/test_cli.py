@@ -421,9 +421,9 @@ def test_synthesize_success_with_metadata_file(mock_file_open, mock_to_csv, mock
 @patch('pandas.DataFrame.to_csv')
 def test_synthesize_success_with_model_name_option(mock_to_csv, mock_read_csv, mock_synthesizer_class, tmp_path):
     """
-    Test that the 'synthesize' CLI command uses the specified model name when generating synthetic data.
+    Test that the 'synthesize' CLI command uses the specified model name for synthetic data generation.
     
-    Verifies that the PopulationSynthesizer is initialized with the correct model name, the CLI output reflects the chosen model, and the synthetic data is generated and saved as expected.
+    Verifies that the PopulationSynthesizer is initialized with the provided model name, the CLI output reflects the chosen model, and the synthetic data is generated and saved as expected.
     """
     runner = CliRunner()
     mock_synthesizer_instance = mock_synthesizer_class.return_value
@@ -455,6 +455,11 @@ def test_synthesize_success_with_model_name_option(mock_to_csv, mock_read_csv, m
 @patch('pandas.read_csv')
 @patch('pandas.DataFrame.to_csv')
 def test_synthesize_success_with_model_kwargs(mock_to_csv, mock_read_csv, mock_synthesizer_class, tmp_path):
+    """
+    Test that the `synthesize` CLI command correctly parses the `--model-kwargs` JSON string and passes it as a dictionary to the `PopulationSynthesizer`.
+    
+    Verifies that the synthesizer is initialized with the expected model kwargs, and that the command completes successfully with the correct output.
+    """
     runner = CliRunner()
     mock_synthesizer_instance = mock_synthesizer_class.return_value
     mock_read_csv.return_value = pd.DataFrame({'feature': ['A']})
@@ -479,6 +484,11 @@ def test_synthesize_success_with_model_kwargs(mock_to_csv, mock_read_csv, mock_s
     )
 
 def test_synthesize_invalid_json_model_kwargs(tmp_path):
+    """
+    Test that the `synthesize` CLI command exits with an error when given invalid JSON for the `--model-kwargs` option.
+    
+    Ensures the CLI detects malformed JSON, outputs an appropriate error message, and exits with code 1.
+    """
     runner = CliRunner()
     input_file = tmp_path / "real_bad_kwargs.csv"; input_file.touch()
     pd.DataFrame({'a':[1]}).to_csv(input_file, index=False) # ensure read_csv doesn't fail first
@@ -495,6 +505,9 @@ def test_synthesize_invalid_json_model_kwargs(tmp_path):
     assert "Error: Invalid JSON format for --model-kwargs." in result.output
 
 def test_synthesize_model_kwargs_not_dict(tmp_path):
+    """
+    Test that the `synthesize` CLI command exits with an error when `--model-kwargs` is provided as a JSON array instead of a dictionary.
+    """
     runner = CliRunner()
     input_file = tmp_path / "real_kwargs_list.csv"; input_file.touch()
     pd.DataFrame({'a':[1]}).to_csv(input_file, index=False)
@@ -513,9 +526,9 @@ def test_synthesize_model_kwargs_not_dict(tmp_path):
 
 def test_synthesize_cli_no_metadata_passed_to_synthesizer(tmp_path, caplog):
     """
-    Test that the CLI `synthesize` command passes `metadata_dict=None` to `PopulationSynthesizer` when no metadata file is provided.
+    Test that the `synthesize` CLI command initializes `PopulationSynthesizer` with `metadata_dict=None` when no metadata file is provided.
     
-    Verifies that omitting the `--metadata-path` option results in automatic metadata detection and the correct initialization of the synthesizer.
+    Verifies that omitting the `--metadata-path` option triggers automatic metadata detection and that the synthesizer is constructed with the correct arguments.
     """
     runner = CliRunner()
     input_file = tmp_path / "real_data.csv"
@@ -624,9 +637,9 @@ import json
 @patch('pandas.DataFrame.to_csv')
 def test_filter_data_success(mock_to_csv, mock_read_csv, mock_filter_dataframe, tmp_path):
     """
-    Test that the 'filter-data' CLI command filters a CSV file according to JSON conditions and saves the filtered result.
+    Test the 'filter-data' CLI command for successful filtering and output.
     
-    Verifies correct reading of the input file, application of filter conditions, saving of the filtered output, and appropriate CLI output messages.
+    Simulates filtering a CSV file using JSON conditions, verifies correct reading, filtering, and saving of the output, and checks that CLI messages reflect the operation.
     """
     runner = CliRunner()
 
@@ -663,6 +676,11 @@ def test_filter_data_success(mock_to_csv, mock_read_csv, mock_filter_dataframe, 
 @patch('pandas.DataFrame.to_csv')
 @patch('builtins.open', new_callable=mock_open) # Mock open for reading conditions file
 def test_filter_data_success_with_conditions_file(mock_open_file, mock_to_csv, mock_read_csv, mock_filter_dataframe, tmp_path):
+    """
+    Test that the `filter-data` CLI command correctly applies filter conditions loaded from a JSON file and writes the filtered output to the specified file.
+    
+    Verifies that the conditions file is read, parsed as JSON, passed to the filter function, and the resulting DataFrame is saved.
+    """
     runner = CliRunner()
     mock_input_df = pd.DataFrame({'col1': [1, 2, 3]})
     mock_read_csv.return_value = mock_input_df
@@ -694,6 +712,9 @@ def test_filter_data_success_with_conditions_file(mock_open_file, mock_to_csv, m
     mock_to_csv.assert_called_once_with(str(output_file), index=False)
 
 def test_filter_data_conditions_and_file_provided(tmp_path):
+    """
+    Test that providing both --conditions and --conditions-file to the filter-data CLI command results in an error and appropriate message.
+    """
     runner = CliRunner()
     input_file = tmp_path / "input.csv"; input_file.touch()
     output_file = tmp_path / "output.csv"
@@ -709,6 +730,9 @@ def test_filter_data_conditions_and_file_provided(tmp_path):
     assert "Error: Use either --conditions or --conditions-file, not both." in result.output
 
 def test_filter_data_neither_conditions_nor_file_provided(tmp_path):
+    """
+    Test that the `filter-data` CLI command exits with an error when neither `--conditions` nor `--conditions-file` is provided.
+    """
     runner = CliRunner()
     input_file = tmp_path / "input.csv"; input_file.touch()
     output_file = tmp_path / "output.csv"
@@ -717,6 +741,9 @@ def test_filter_data_neither_conditions_nor_file_provided(tmp_path):
     assert "Error: Either --conditions or --conditions-file must be provided." in result.output
 
 def test_filter_data_conditions_file_not_found(tmp_path):
+    """
+    Test that the CLI `filter-data` command exits with an error when the specified conditions file does not exist.
+    """
     runner = CliRunner()
     input_file = tmp_path / "input.csv"; input_file.touch()
     output_file = tmp_path / "output.csv"
@@ -732,9 +759,9 @@ def test_filter_data_conditions_file_not_found(tmp_path):
 
 def test_filter_data_invalid_json_conditions(tmp_path):
     """
-    Test that the 'filter-data' CLI command returns an error when given invalid JSON for the --conditions option.
+    Test that the 'filter-data' CLI command exits with an error when provided invalid JSON for the --conditions option.
     
-    Creates a minimal input CSV, invokes the command with malformed JSON, and asserts that the CLI exits with code 1 and outputs the appropriate error message.
+    Creates a minimal input CSV, invokes the command with malformed JSON for filter conditions, and asserts that the CLI exits with code 1 and displays an appropriate error message.
     """
     runner = CliRunner()
     input_file = tmp_path / "input_for_bad_json.csv"
@@ -840,9 +867,9 @@ def test_synthesize_sdv_fit_error(mock_read_csv, mock_synthesizer_class, tmp_pat
 @patch('pandas.DataFrame.to_csv')
 def test_combine_datasets_success(mock_to_csv, mock_read_csv, mock_combine_dataframes, tmp_path):
     """
-    Test that the 'combine-datasets' CLI command successfully combines multiple input CSV files into a single output file.
+    Test that the 'combine-datasets' CLI command merges multiple input CSV files into a single output file.
     
-    Verifies that each input file is read, the combine function is called with the correct DataFrames, the output is saved, and the CLI outputs a success message.
+    Simulates reading two input CSV files, combining their DataFrames, and saving the result. Verifies correct function calls, output file creation, and success message in CLI output.
     """
     runner = CliRunner()
 
@@ -904,6 +931,11 @@ def test_combine_datasets_success(mock_to_csv, mock_read_csv, mock_combine_dataf
 @patch('pandas.read_csv')
 @patch('pandas.DataFrame.to_csv')
 def test_combine_datasets_with_source_column(mock_to_csv, mock_read_csv, mock_combine_dataframes, tmp_path):
+    """
+    Test that the 'combine-datasets' CLI command correctly passes the '--add-source-column' argument to the combine_dataframes utility and saves the combined output.
+    
+    Verifies that the source column name is forwarded, input files are read, and the combined DataFrame is saved to the specified output file.
+    """
     runner = CliRunner()
     df_a = pd.DataFrame({'col': [1]})
     df_b = pd.DataFrame({'col': [2]})
@@ -938,7 +970,9 @@ def test_combine_datasets_with_source_column(mock_to_csv, mock_read_csv, mock_co
 
 def test_combine_datasets_no_input_files():
     """
-    Test that the 'combine-datasets' CLI command fails with an error when no input files are provided.
+    Test that the 'combine-datasets' CLI command exits with an error when no input files are specified.
+    
+    Verifies that the command fails and outputs an appropriate error message indicating the required option is missing.
     """
     runner = CliRunner()
     result = runner.invoke(populate, ['combine-datasets', '-o', 'dummy.csv'])
@@ -1225,9 +1259,9 @@ def test_compare_data_comparison_logic_error(mock_read_csv, mock_compare_columns
 @patch('pandas.read_csv')
 def test_compare_data_column_not_in_one_file_output(mock_read_csv, mock_compare_columns, tmp_path):
     """
-    Test that the `compare-data` CLI command correctly reports when a specified column is present in one file but missing in the other.
+    Test that the `compare-data` CLI command reports when a specified column exists in one file but is missing in the other.
     
-    Simulates two CSV files where one contains the target column and the other does not, and verifies that the CLI output includes both the metrics for the present file and an appropriate error message for the missing column.
+    Simulates two CSV files where only one contains the target column, and verifies that the CLI output includes both the metrics for the present file and an error message for the missing column.
     """
     runner = CliRunner()
     df1_mock = pd.DataFrame({'Age': [20, 30], 'OnlyIn1': [1,2]})
@@ -1275,6 +1309,11 @@ from src.synthetic_population_generator.data_loader import ABSApiClient, ABSApiC
 @patch('src.synthetic_population_generator.cli.ABSApiClient', autospec=True)
 @patch('pandas.DataFrame.to_csv')
 def test_fetch_abs_data_csv_success(mock_to_csv, mock_abs_client_class, tmp_path):
+    """
+    Test that the 'fetch-abs-data' CLI command successfully fetches ABS data and saves it as a CSV file.
+    
+    Verifies that the ABS API client is called with the correct parameters, the resulting DataFrame is saved to the specified output file in CSV format, and the CLI outputs a success message.
+    """
     runner = CliRunner()
     mock_abs_client_instance = mock_abs_client_class.return_value
 
@@ -1314,6 +1353,11 @@ def test_fetch_abs_data_csv_success(mock_to_csv, mock_abs_client_class, tmp_path
 @patch('builtins.open', new_callable=mock_open) # For mocking json.dump to file
 @patch('json.dump')
 def test_fetch_abs_data_json_success(mock_json_dump, mock_file_open_abs, mock_abs_client_class, tmp_path):
+    """
+    Test that the `fetch-abs-data` CLI command successfully fetches ABS data and saves it as a JSON file.
+    
+    Simulates the ABS client returning a DataFrame for JSON output, verifies correct client invocation, and checks that the CLI outputs a success message after saving the file.
+    """
     runner = CliRunner()
     mock_abs_client_instance = mock_abs_client_class.return_value
 
@@ -1377,6 +1421,11 @@ from src.synthetic_population_generator.attribute_enhancer import AttributeEnhan
 @patch('pandas.read_csv')
 @patch('pandas.DataFrame.to_csv')
 def test_enhance_attributes_success(mock_to_csv, mock_read_csv, mock_enhancer_class, tmp_path):
+    """
+    Test that the 'enhance-attributes' CLI command successfully enhances a population CSV using a configuration file and saves the output.
+    
+    Verifies correct reading of the input file, initialization and invocation of the enhancer, saving of the enhanced data, and appropriate CLI output.
+    """
     runner = CliRunner()
     mock_enhancer_instance = mock_enhancer_class.return_value
 
@@ -1406,6 +1455,9 @@ def test_enhance_attributes_success(mock_to_csv, mock_read_csv, mock_enhancer_cl
 
 @patch('pandas.read_csv') # To control input df
 def test_enhance_attributes_input_pop_empty(mock_read_csv, tmp_path):
+    """
+    Test that the 'enhance-attributes' CLI command exits with an error when the input population file is empty.
+    """
     runner = CliRunner()
     mock_read_csv.return_value = pd.DataFrame() # Empty df
 
@@ -1425,6 +1477,9 @@ def test_enhance_attributes_input_pop_empty(mock_read_csv, tmp_path):
 @patch('src.synthetic_population_generator.cli.AttributeEnhancer', autospec=True)
 @patch('pandas.read_csv')
 def test_enhance_attributes_enhancer_error(mock_read_csv, mock_enhancer_class, tmp_path):
+    """
+    Test that the CLI `enhance-attributes` command exits with an error and displays an appropriate message when the attribute enhancer raises an `AttributeEnhancerError`.
+    """
     runner = CliRunner()
     mock_read_csv.return_value = pd.DataFrame({'id': [1]}) # Non-empty
     mock_enhancer_instance = mock_enhancer_class.return_value
@@ -1446,6 +1501,9 @@ def test_enhance_attributes_enhancer_error(mock_read_csv, mock_enhancer_class, t
 
 @patch('src.synthetic_population_generator.cli.ABSApiClient', autospec=True)
 def test_fetch_abs_data_client_error(mock_abs_client_class, tmp_path):
+    """
+    Test that the `fetch-abs-data` CLI command exits with an error and displays an appropriate message when the ABS API client raises an `ABSApiClientError`.
+    """
     runner = CliRunner()
     mock_abs_client_instance = mock_abs_client_class.return_value
     mock_abs_client_instance.get_data.side_effect = ABSApiClientError("Simulated ABS API Error")
@@ -1464,6 +1522,9 @@ def test_fetch_abs_data_client_error(mock_abs_client_class, tmp_path):
 
 @patch('src.synthetic_population_generator.cli.ABSApiClient', autospec=True)
 def test_fetch_abs_data_not_implemented_error(mock_abs_client_class, tmp_path):
+    """
+    Test that the `fetch-abs-data` CLI command handles NotImplementedError for JSON parsing by displaying an appropriate error message and exiting with code 1.
+    """
     runner = CliRunner()
     mock_abs_client_instance = mock_abs_client_class.return_value
     mock_abs_client_instance.get_data.side_effect = NotImplementedError("JSON parsing not ready")
@@ -1483,6 +1544,9 @@ def test_fetch_abs_data_not_implemented_error(mock_abs_client_class, tmp_path):
 
 
 def test_fetch_abs_data_missing_dataflow_id():
+    """
+    Test that the 'fetch-abs-data' CLI command exits with an error when the required '--dataflow-id' option is missing.
+    """
     runner = CliRunner()
     result = runner.invoke(populate, ['fetch-abs-data', '--output-file', 'dummy.csv'])
     assert result.exit_code != 0
@@ -1490,7 +1554,11 @@ def test_fetch_abs_data_missing_dataflow_id():
 
 
 def test_fetch_abs_data_all_options(mock_abs_client_class, tmp_path):
-    """Test fetch-abs-data with all options to ensure params are collected."""
+    """
+    Test that the `fetch-abs-data` CLI command correctly collects and passes all supported options to the ABS API client.
+    
+    Verifies that all query parameters and options are parsed from the CLI arguments and passed to the client's `get_data` method as expected. Ensures the output file is written and the command exits successfully.
+    """
     runner = CliRunner()
     mock_client_instance = mock_abs_client_class.return_value
     mock_client_instance.get_data.return_value = pd.DataFrame({'data': [1]}) # Dummy DF

@@ -9,12 +9,9 @@ logger = logging.getLogger(__name__)
 class SeedGenerator:
     def __init__(self, raw_yaml_config: dict):
         """
-        Initialize a SeedGenerator instance with a raw parameter configuration dictionary (from YAML).
-        It transforms this configuration into an internal format usable by generate_seed_data.
-
-        Args:
-            raw_yaml_config (dict): The configuration dictionary loaded directly from the parameters YAML file.
-                                    Expected to have 'columns' list and optionally 'num_rows'.
+        Initialize the SeedGenerator with a raw YAML configuration dictionary.
+        
+        Validates the presence and structure of the configuration, extracts dataset metadata, and transforms the YAML column definitions into an internal format for seed data generation. Raises a TypeError if the input is not a dictionary and a ValueError if the required 'columns' list is missing or invalid.
         """
         if not isinstance(raw_yaml_config, dict):
             raise TypeError("raw_yaml_config must be a dictionary.")
@@ -36,8 +33,15 @@ class SeedGenerator:
 
     def _transform_yaml_columns_config(self, yaml_columns_list: list) -> list:
         """
-        Transforms the 'columns' list from the YAML structure to the internal configuration format
-        expected by `generate_seed_data`.
+        Convert a YAML-style columns configuration list into the internal format required for seed data generation.
+        
+        Each column dictionary is processed according to its semantic data type (`sdtype`), extracting and mapping relevant parameters such as distributions, constraints, ID details, categories, and datetime formats. Columns missing a name or `sdtype` are skipped with a warning. The resulting list is suitable for use by the data generation and metadata construction methods.
+         
+        Parameters:
+            yaml_columns_list (list): List of column configuration dictionaries from the YAML input.
+        
+        Returns:
+            list: List of processed column configuration dictionaries in the internal format.
         """
         processed_columns = []
         for col_yaml in yaml_columns_list:
@@ -101,7 +105,11 @@ class SeedGenerator:
 
     def _generate_sdv_metadata(self) -> SingleTableMetadata:
         """
-        Create an SDV SingleTableMetadata object from the *processed* column definitions.
+        Create and return an SDV SingleTableMetadata object based on the processed column configuration.
+        
+        Each column is added with its name, semantic data type, PII flag, computer representation, and datetime format if applicable.
+        Returns:
+            SingleTableMetadata: The generated metadata object describing the synthetic table schema.
         """
         metadata = SingleTableMetadata()
         logger.debug("Generating SDV metadata from processed parameters...")
@@ -131,19 +139,18 @@ class SeedGenerator:
 
     def generate_seed_data(self, num_rows: int) -> pd.DataFrame:
         """
-        Generate a synthetic seed dataset as a Pandas DataFrame according to the processed parameter configuration.
+        Generate a synthetic dataset as a pandas DataFrame based on the processed column configuration.
         
-        Each column is generated independently based on its specified type and distribution.
+        Each column is generated independently according to its specified type and distribution, supporting sequential or UUID IDs, various numerical distributions, categorical sampling (uniform or probability-weighted), and uniformly distributed datetimes.
         
         Parameters:
-            num_rows (int): Number of rows to generate. This is a required argument.
+            num_rows (int): The number of rows to generate; must be a positive integer.
         
         Returns:
-            pd.DataFrame: DataFrame containing the generated synthetic seed data.
+            pd.DataFrame: A DataFrame containing the generated synthetic seed data.
         
         Raises:
-            ValueError: If num_rows is not positive, or if the configuration for a column is invalid
-                        or a specified distribution type is unsupported.
+            ValueError: If num_rows is not positive, or if a column configuration or distribution type is invalid or unsupported.
         """
         if not isinstance(num_rows, int) or num_rows <= 0:
             raise ValueError("Number of rows to generate must be a positive integer.")
