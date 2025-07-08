@@ -49,6 +49,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     *   Updated `docs/usage.md` with instructions for `populate compare-data` and `docs/api.md` with documentation for the `comparison` module.
 *   **Data Access Abstraction Layer Research Document:** (Roadmap V4 - Task 4.3)
     *   Created `docs/research/data_access_abstraction.md` outlining the problem statement, goals, key data types for standardization, potential design approaches (Common Interface/Adapters, Standardized Query Language, Post-Fetch Transformation), considerations, and a proposed high-level design (recommending Common Interface with Adapters).
+*   **Contribution Guidelines:** (Roadmap V4 - Original Task 4.3)
+    *   Created `CONTRIBUTING.md` with guidelines for setting up the development environment, code style (Black, Flake8, MyPy), running tests via `nox`, and the process for submitting changes (branching, commit messages, Pull Requests).
+    *   Updated `README.md` to link to `CONTRIBUTING.md`.
 *   N/A (New changes will go here for the next version)
 
 ### Changed

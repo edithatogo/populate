@@ -582,3 +582,30 @@
 4.  **Updated `jules.md` (this log entry).**
 
 **Conclusion for Task 4.3 (Research Phase):** An initial research document for the Data Access Abstraction Layer has been created, outlining the problem, goals, potential designs, and next steps for further development and prototyping.
+
+## Session 18: 2024-08-01 (Autonomous continued)
+
+**Task:** Create Contribution Guidelines (Original Roadmap Task 4.3, now part of a new plan).
+
+**Actions:**
+
+1.  **Drafted `CONTRIBUTING.md`:**
+    *   Created `CONTRIBUTING.md` in the project root.
+    *   Populated with standard sections:
+        *   How to Contribute (reporting bugs, suggesting features, code, documentation).
+        *   Getting Started (forking, cloning, virtual environment, installing dev dependencies).
+        *   Code Style and Conventions (Black, Flake8, MyPy, docstrings, type hints).
+        *   Running Quality Checks and Tests (using `nox` for format, lint, mypy, tests).
+        *   Submitting Changes (branching, commit messages, Pull Request process).
+        *   Reporting Bugs (information to include).
+        *   Suggesting Enhancements (information to include).
+        *   Code of Conduct (placeholder).
+2.  **Updated `README.md`:**
+    *   Restored full `README.md` content which was unexpectedly reverted to a placeholder.
+    *   Modified the "Contributing" section to link to the newly created `CONTRIBUTING.md` file.
+3.  **Updated `jules.md` (this log entry).** (This action will be completed by adding this session's log)
+4.  **Updated `CHANGELOG.md`:** (This action will be completed by adding the relevant entry for `CONTRIBUTING.md`)
+
+**Next Steps (per plan):**
+*   Update `CHANGELOG.md` with entry for `CONTRIBUTING.md`.
+*   Submit changes.
