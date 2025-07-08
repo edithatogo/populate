@@ -33,9 +33,9 @@ from .data_loader import ABSApiClient, ABSApiClientError # Added ABS imports
 @click.pass_context
 def populate(ctx, config_file, log_level):
     """
-    Initializes the PopuLate CLI context, loading configuration and setting up logging.
+    Initializes the PopuLate CLI context by loading configuration and setting up logging.
     
-    Loads configuration from the specified YAML file and configures logging based on the provided log level or configuration settings. This function prepares the CLI context for all subcommands.
+    Loads configuration from the specified YAML file and configures logging based on the provided log level or configuration settings. Stores the loaded configuration in the CLI context object for use by subcommands.
     """
     ctx.ensure_object(dict)
 
@@ -181,20 +181,9 @@ def fetch_data(ctx, collection_name, output_file, odata_filter, odata_select, od
 @click.pass_context
 def filter_data(ctx, input_csv_path, output_file, conditions, conditions_file):
     """
-    Filter rows from a CSV file based on JSON-defined conditions and save the result to a new CSV file.
+    Filters rows from a CSV file based on JSON-defined conditions provided either as a string or from a file, and saves the filtered result to a new CSV file.
     
-    Conditions can be provided either as a direct JSON string via --conditions or from a JSON file via --conditions-file.
-    One of these two options must be provided.
-
-    Parameters:
-        input_csv_path (str): Path to the input CSV file to be filtered.
-        output_file (str): Path where the filtered CSV will be saved.
-        conditions (str, optional): JSON string specifying filter conditions as a dictionary.
-        conditions_file (str, optional): Path to a JSON file specifying filter conditions.
-    
-    The conditions (from string or file) must be a valid JSON object where each key is a column name
-    and each value is a filter operation and value (e.g., '{"age": [">", 25]}').
-    If the input file is empty or malformed, an empty output file is created or an error is reported.
+    Exactly one of `conditions` (a JSON string) or `conditions_file` (a path to a JSON file) must be provided. The conditions must be a JSON object mapping column names to filter operations and values (e.g., `{"age": [">", 25]}`). If the input CSV is empty, the output will also be empty with headers preserved. Malformed input files or invalid conditions result in an error and termination.
     """
     if not conditions and not conditions_file:
         msg = "Error: Either --conditions or --conditions-file must be provided."
@@ -301,8 +290,24 @@ def fetch_abs_data(ctx, dataflow_id, output_file, agency_id, series_key,
                    first_n_observations, last_n_observations,
                    dimension_at_observation, detail, output_format):
     """
-    Fetches data from a specified Australian Bureau of Statistics (ABS) dataflow.
-    """
+                   Fetch data from an Australian Bureau of Statistics (ABS) dataflow and save it in CSV or JSON format.
+                   
+                   Parameters:
+                       dataflow_id (str): The ABS dataflow identifier to fetch data from.
+                       output_file (str): Path to the file where the fetched data will be saved.
+                       agency_id (str): ABS agency identifier.
+                       series_key (str): Series key specifying the data series to retrieve.
+                       start_period (str): Optional. Start period for filtering data (e.g., '2020').
+                       end_period (str): Optional. End period for filtering data.
+                       updated_after (str): Optional. Only include data updated after this date.
+                       first_n_observations (int): Optional. Limit to the first N observations.
+                       last_n_observations (int): Optional. Limit to the last N observations.
+                       dimension_at_observation (str): Optional. How dimensions are represented at the observation level.
+                       detail (str): Optional. Level of detail for the data ('full', 'dataonly', etc.).
+                       output_format (str): Output file format, either 'csv' or 'json'.
+                   
+                   The function uses the ABSApiClient to retrieve data according to the specified parameters and saves the result to the given output file. If no data is returned, a warning is displayed. Handles ABS API errors, unsupported features, and unexpected exceptions with appropriate user feedback and logging.
+                   """
     config = ctx.obj['CONFIG']
     logger.info(f"Executing 'fetch-abs-data' for dataflow '{dataflow_id}'. Output: {output_file}, Format: {output_format}")
 
@@ -395,16 +400,20 @@ def fetch_abs_data(ctx, dataflow_id, output_file, agency_id, series_key,
 @click.pass_context
 def synthesize(ctx, input_path, output_file, num_rows, metadata_path, model_name, model_kwargs):
     """
-    Generates a synthetic dataset from real data using an SDV model.
+    Generate a synthetic dataset from real data using an SDV model.
     
-    Loads real data from a CSV file, optionally applies user-provided metadata, fits the specified SDV synthesizer model, and generates a synthetic dataset with the requested number of rows. The synthetic data is saved to the specified output CSV file.
+    Loads real data from a CSV file, optionally applies user-provided SDV metadata, fits the specified SDV synthesizer model, and generates a synthetic dataset with the requested number of rows. Additional model keyword arguments can be provided as a JSON string. The resulting synthetic data is saved to the specified output CSV file.
     
     Parameters:
         input_path (str): Path to the input CSV file containing real data.
         output_file (str): Path to save the generated synthetic CSV data.
         num_rows (int): Number of synthetic rows to generate.
-        metadata_path (str or None): Optional path to a JSON file specifying metadata for the synthesizer. If not provided, metadata is auto-detected.
+        metadata_path (str or None): Optional path to a JSON file specifying SDV metadata. If not provided, metadata is auto-detected.
         model_name (str): Name of the SDV model to use for synthesis (e.g., 'FAST_ML', 'GaussianCopula', 'CTGAN', 'TVAE').
+        model_kwargs (str or None): Optional JSON string of keyword arguments for the SDV model constructor.
+    
+    Returns:
+        None
     """
     logger.info(f"Executing 'synthesize'. Input: {input_path}, Output: {output_file}, Model: {model_name}, Rows: {num_rows}, Metadata: {metadata_path if metadata_path else 'Auto-detect'}") # Added model_name to log
 
@@ -694,12 +703,9 @@ def generate_seed(ctx, parameters, output_seed, num_rows):
 @click.pass_context
 def combine_datasets(ctx, input_file, output_file, add_source_column):
     """
-    Combines multiple CSV datasets into a single CSV file by vertically concatenating them.
+    Combine multiple CSV files into a single CSV by vertically concatenating their rows.
     
-    Each input file is loaded as a DataFrame and combined. If --add-source-column is used,
-    a new column is added indicating the origin of each row based on the input file's order (0-indexed).
-    Missing values are filled with NaN where columns do not align. Files with no columns are skipped.
-    The resulting combined dataset is saved to the specified output file.
+    Each input file is loaded as a DataFrame; files that are empty or malformed are skipped with a warning. Optionally, a source column can be added to indicate the origin file index for each row. The combined dataset is saved to the specified output file. If no valid input files are found, the command exits with an error.
     """
     logger.info(f"Executing 'combine-datasets'. Inputs: {len(input_file)} files, Output: {output_file}, Source Column: {add_source_column if add_source_column else 'No'}")
 
@@ -777,17 +783,9 @@ def combine_datasets(ctx, input_file, output_file, add_source_column):
 @click.pass_context
 def enhance_attributes(ctx, input_pop, config, output_pop):
     """
-    Enhances an existing population dataset by synthesizing additional attributes or
-    re-synthesizing existing ones using SDV models.
-
-    This command takes a base population CSV (e.g., from IPF), and a YAML
-    configuration file that specifies:
-    1. Which columns from the base population to use for fitting an SDV model.
-    2. Which columns to synthesize (these can be new columns or existing ones to be overwritten).
-    3. SDV model settings (model name and keyword arguments).
-
-    The output is a new CSV file containing the original population with the
-    newly synthesized/enhanced attributes.
+    Enhances a population CSV by synthesizing or re-synthesizing specified attributes using SDV models as defined in a YAML configuration.
+    
+    The function loads a base population dataset, applies attribute enhancement according to the provided configuration, and saves the enhanced dataset to a new CSV file. The configuration specifies which columns to use for model fitting, which attributes to synthesize or overwrite, and SDV model settings.
     """
     logger.info(f"Executing 'enhance-attributes'. Input population: {input_pop}, Config: {config}, Output: {output_pop}")
 
@@ -858,14 +856,18 @@ def enhance_attributes(ctx, input_pop, config, output_pop):
 def evaluate(ctx, real_data, synthetic_data, metadata, cohort_definitions,
              report_html, output_json_metrics):
     """
-    Evaluates the quality of synthetic data against real data using SDV metrics.
-
-    Compares a synthetic dataset to a real dataset, optionally using provided SDV
-    metadata. It can generate an HTML report with detailed metrics and visualizations,
-    save raw metrics to a JSON file, and perform cohort-specific evaluations if
-    cohort definitions are provided. If no output file paths are specified, a summary
-    of key overall scores is printed to the console.
-    """
+             Evaluate the quality of synthetic data against real data using SDV metrics.
+             
+             Compares a synthetic dataset to a real dataset, optionally using SDV metadata and cohort definitions. Generates an HTML report and/or a JSON file with detailed evaluation metrics if output paths are provided. If no output files are specified, prints a summary of key scores to the console.
+             
+             Parameters:
+                 real_data (str): Path to the real data CSV file.
+                 synthetic_data (str): Path to the synthetic data CSV file.
+                 metadata (str): Optional path to SDV metadata JSON file.
+                 cohort_definitions (str): Optional path to cohort definitions JSON file.
+                 report_html (str): Optional path to save the HTML evaluation report.
+                 output_json_metrics (str): Optional path to save raw evaluation metrics as JSON.
+             """
     logger.info(f"Executing 'evaluate'. Real data: {real_data}, Synthetic data: {synthetic_data}")
     if metadata: logger.info(f"Using metadata file: {metadata}")
     if cohort_definitions: logger.info(f"Using cohort definitions file: {cohort_definitions}")

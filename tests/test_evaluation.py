@@ -18,6 +18,12 @@ from src.synthetic_population_generator.utils import filter_dataframe # Used by 
 
 @pytest.fixture
 def sample_real_df():
+    """
+    Return a sample pandas DataFrame representing real data with numerical and categorical columns for testing purposes.
+    
+    Returns:
+        DataFrame: A DataFrame with columns 'col_A' (int), 'col_B' (str), and 'col_C' (float).
+    """
     return pd.DataFrame({
         'col_A': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
         'col_B': ['a', 'b', 'a', 'c', 'b', 'a', 'c', 'a', 'b', 'c'],
@@ -26,6 +32,11 @@ def sample_real_df():
 
 @pytest.fixture
 def sample_synthetic_df():
+    """
+    Return a sample synthetic pandas DataFrame with columns 'col_A', 'col_B', and 'col_C' for testing purposes.
+    
+    The returned DataFrame contains integer, categorical, and float columns with values and distributions that differ slightly from typical real data samples.
+    """
     return pd.DataFrame({
         'col_A': [2, 3, 4, 5, 6, 7, 8, 9, 10, 1], # Slightly different
         'col_B': ['b', 'a', 'c', 'a', 'b', 'c', 'a', 'b', 'c', 'a'], # Different distribution
@@ -34,6 +45,12 @@ def sample_synthetic_df():
 
 @pytest.fixture
 def sample_metadata_dict():
+    """
+    Create and return a dictionary representation of table metadata for three columns: two numerical and one categorical.
+    
+    Returns:
+        dict: Metadata dictionary describing columns 'col_A', 'col_B', and 'col_C' with their respective data types and representations.
+    """
     md = SingleTableMetadata()
     md.add_column('col_A', sdtype='numerical', computer_representation='Int64')
     md.add_column('col_B', sdtype='categorical')
@@ -42,6 +59,12 @@ def sample_metadata_dict():
 
 @pytest.fixture
 def sample_cohort_definitions():
+    """
+    Return a sample dictionary defining two cohorts based on conditions for testing.
+    
+    Returns:
+        dict: Cohort definitions with keys as cohort names and values as column-based conditions.
+    """
     return {
         "cohort1_A_low": {"col_A": ["<", 5]},
         "cohort2_B_b": {"col_B": "b"}
@@ -50,6 +73,9 @@ def sample_cohort_definitions():
 # --- Tests for _load_sdv_metadata ---
 
 def test_load_sdv_metadata_from_file(tmp_path, sample_metadata_dict, sample_real_df):
+    """
+    Test that `_load_sdv_metadata` correctly loads metadata from a JSON file and returns a `SingleTableMetadata` object with matching columns.
+    """
     metadata_file = tmp_path / "metadata.json"
     with open(metadata_file, 'w') as f:
         json.dump(sample_metadata_dict, f)
@@ -65,6 +91,9 @@ def test_load_sdv_metadata_auto_detect(sample_real_df):
 
 def test_load_sdv_metadata_file_not_found(sample_real_df, caplog):
     # File not found, should fallback to auto-detection if real_df provided
+    """
+    Test that _load_sdv_metadata falls back to auto-detection when the metadata file is not found and a real DataFrame is provided.
+    """
     with caplog.at_level(logging.ERROR):
         metadata_obj = _load_sdv_metadata(metadata_path="nonexistent.json", real_df=sample_real_df)
     assert "Error loading metadata from nonexistent.json" in caplog.text
@@ -72,6 +101,9 @@ def test_load_sdv_metadata_file_not_found(sample_real_df, caplog):
     assert 'col_A' in metadata_obj.columns
 
 def test_load_sdv_metadata_invalid_json_file(tmp_path, sample_real_df, caplog):
+    """
+    Test that _load_sdv_metadata falls back to auto-detection and logs errors when given an invalid JSON metadata file.
+    """
     metadata_file = tmp_path / "invalid_metadata.json"
     metadata_file.write_text("this is not json")
     with caplog.at_level(logging.ERROR):
@@ -90,6 +122,9 @@ def test_load_sdv_metadata_no_path_no_df_raises_error():
 
 # --- Tests for _load_cohort_definitions ---
 def test_load_cohort_definitions_success(tmp_path, sample_cohort_definitions):
+    """
+    Test that cohort definitions are correctly loaded from a valid JSON file.
+    """
     cohort_file = tmp_path / "cohorts.json"
     with open(cohort_file, 'w') as f:
         json.dump(sample_cohort_definitions, f)
@@ -155,6 +190,9 @@ def test_generate_evaluation_report_full_dataset_only(
     mock_run_sdv_eval, mock_load_metadata,
     sample_real_df, sample_synthetic_df, sample_metadata_dict, tmp_path
 ):
+    """
+    Test that `generate_evaluation_report` correctly evaluates only the full dataset (without cohorts), saves JSON metrics, and does not generate an HTML report when no cohorts or HTML path are provided.
+    """
     mock_load_metadata.return_value = SingleTableMetadata.load_from_dict(sample_metadata_dict)
     mock_run_sdv_eval.return_value = ({'sdv_quality_score': 0.9}, pd.DataFrame({'col':['A']}))
     mock_load_cohorts.return_value = {} # No cohorts
@@ -180,6 +218,11 @@ def test_generate_evaluation_report_with_cohorts(
     mock_run_sdv_eval, mock_load_metadata,
     sample_real_df, sample_synthetic_df, sample_metadata_dict, sample_cohort_definitions, tmp_path
 ):
+    """
+    Test that `generate_evaluation_report` evaluates the full dataset and each cohort, saves metrics, and generates an HTML report when cohort definitions are provided.
+    
+    Verifies that SDV evaluation is run for the full dataset and each cohort, the HTML report file is created, and the correct number of evaluations are performed.
+    """
     mock_load_metadata.return_value = SingleTableMetadata.load_from_dict(sample_metadata_dict)
     # Full eval + 2 cohorts
     mock_run_sdv_eval.side_effect = [
@@ -208,6 +251,9 @@ def test_generate_evaluation_report_console_summary(
     mock_run_sdv_eval, mock_load_metadata,
     sample_real_df, sample_synthetic_df, sample_metadata_dict, capsys
 ):
+    """
+    Test that `generate_evaluation_report` returns a summary containing the overall quality score when no output paths are provided and no cohorts are defined.
+    """
     mock_load_metadata.return_value = SingleTableMetadata.load_from_dict(sample_metadata_dict)
     mock_run_sdv_eval.return_value = ({'sdv_quality_score': 0.9123}, pd.DataFrame({'col':['A']}))
     mock_load_cohorts.return_value = {} # No cohorts
@@ -226,6 +272,11 @@ def test_generate_evaluation_report_empty_real_df(sample_synthetic_df):
 # Placeholder test for HTML generation - would need more complex setup with Jinja
 @patch('src.synthetic_population_generator.evaluation.json.dump') # To avoid file writing for json
 def test_html_report_generation_called(mock_json_dump, sample_real_df, sample_synthetic_df, tmp_path):
+    """
+    Test that generating an evaluation report with an HTML output path creates a placeholder HTML report file.
+    
+    This test mocks internal dependencies to ensure that the HTML report generation logic is triggered and that the resulting file contains the expected placeholder content.
+    """
     html_path = str(tmp_path / "report.html")
     # Use a simplified version of generate_evaluation_report's logic for this test
     # We are only testing if _generate_html_report (placeholder) is called

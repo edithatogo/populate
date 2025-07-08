@@ -456,23 +456,36 @@ from io import StringIO
 
 @pytest.fixture
 def abs_client():
-    """Provides an ABSApiClient instance."""
+    """
+    Fixture that returns an ABSApiClient instance with an empty configuration.
+    """
     return ABSApiClient(config={}) # Pass empty config
 
 @pytest.fixture
 def mock_abs_session_get(monkeypatch):
-    """Mocks requests.Session.get for ABSApiClient."""
+    """
+    Fixture that replaces `requests.Session.get` with a mock for use in ABSApiClient tests.
+    
+    Returns:
+        MagicMock: The mock object replacing `requests.Session.get`.
+    """
     mock_get = MagicMock()
     monkeypatch.setattr(requests.Session, "get", mock_get)
     return mock_get
 
 def test_abs_client_initialization(abs_client):
+    """
+    Test that ABSApiClient initializes its session with the correct User-Agent header.
+    """
     assert abs_client.session is not None
     assert abs_client.session.headers["User-Agent"] == ABSApiClient.USER_AGENT
     assert "ABSApiClient initialized." # Check log if caplog is used
 
 # Test _make_request (indirectly via get_data, or directly if made public for testing)
 def test_abs_make_request_success(abs_client, mock_abs_session_get):
+    """
+    Test that ABSApiClient._make_request returns the response object on a successful HTTP 200 request.
+    """
     mock_response = MagicMock()
     mock_response.status_code = 200
     mock_response.text = "some data"
@@ -484,6 +497,11 @@ def test_abs_make_request_success(abs_client, mock_abs_session_get):
     assert response.text == "some data"
 
 def test_abs_make_request_http_error(abs_client, mock_abs_session_get):
+    """
+    Test that ABSApiClient._make_request raises an HTTPError when the API returns an error response.
+    
+    Simulates a 404 Not Found response and verifies that the method raises the appropriate exception with the correct status code.
+    """
     mock_response = MagicMock(spec=requests.Response)
     mock_response.status_code = 404
     mock_response.reason = "Not Found"
@@ -505,6 +523,9 @@ def test_abs_make_request_http_error(abs_client, mock_abs_session_get):
 
 # Tests for get_data
 def test_abs_get_data_csv_success(abs_client, mock_abs_session_get):
+    """
+    Test that ABSApiClient.get_data successfully retrieves and parses CSV data, returning a DataFrame with the expected content and verifying correct request parameters.
+    """
     csv_data = "col1,col2\n1,A\n2,B"
     mock_response = MagicMock()
     mock_response.status_code = 200
@@ -529,6 +550,9 @@ def test_abs_get_data_csv_success(abs_client, mock_abs_session_get):
 
 
 def test_abs_get_data_csv_empty(abs_client, mock_abs_session_get):
+    """
+    Test that ABSApiClient.get_data returns an empty DataFrame when the CSV response is empty.
+    """
     mock_response = MagicMock()
     mock_response.status_code = 200
     mock_response.text = "" # Empty CSV content
@@ -539,6 +563,9 @@ def test_abs_get_data_csv_empty(abs_client, mock_abs_session_get):
     assert df.empty
 
 def test_abs_get_data_csv_parse_error(abs_client, mock_abs_session_get):
+    """
+    Test that ABSApiClient raises ABSApiClientError when CSV parsing fails due to malformed CSV data.
+    """
     mock_response = MagicMock()
     mock_response.status_code = 200
     mock_response.text = "this,isnot,a,valid,csv\n1,2" # Malformed
@@ -549,6 +576,11 @@ def test_abs_get_data_csv_parse_error(abs_client, mock_abs_session_get):
         abs_client.get_data("MALFORMED_CSV_DF_ID", output_format="csv")
 
 def test_abs_get_data_json_not_implemented(abs_client, mock_abs_session_get):
+    """
+    Test that ABSApiClient.get_data raises NotImplementedError for unsupported SDMX-JSON responses.
+    
+    Simulates a complex SDMX-JSON API response and verifies that the client raises a NotImplementedError with the expected message, and that the request is made with the correct parameters.
+    """
     mock_response = MagicMock()
     mock_response.status_code = 200
     # Simulate a complex SDMX-JSON that our naive parser won't handle
@@ -566,6 +598,9 @@ def test_abs_get_data_json_not_implemented(abs_client, mock_abs_session_get):
 
 
 def test_abs_get_data_http_404_error(abs_client, mock_abs_session_get):
+    """
+    Test that ABSApiClient.get_data raises ABSApiClientError with an appropriate message when a 404 HTTP error occurs.
+    """
     mock_response = MagicMock(spec=requests.Response)
     mock_response.status_code = 404
     mock_response.reason = "Not Found"
@@ -576,6 +611,9 @@ def test_abs_get_data_http_404_error(abs_client, mock_abs_session_get):
         abs_client.get_data("NOT_FOUND_DF")
 
 def test_abs_get_data_http_400_error(abs_client, mock_abs_session_get):
+    """
+    Test that ABSApiClient.get_data raises ABSApiClientError with a detailed message when a 400 Bad Request HTTP error occurs.
+    """
     mock_response = MagicMock(spec=requests.Response)
     mock_response.status_code = 400
     mock_response.reason = "Bad Request"
@@ -587,12 +625,18 @@ def test_abs_get_data_http_400_error(abs_client, mock_abs_session_get):
 
 
 def test_abs_get_data_unsupported_format(abs_client):
+    """
+    Test that ABSApiClient.get_data raises a ValueError when an unsupported output format is specified.
+    """
     with pytest.raises(ValueError, match="Unsupported output_format: 'xml'"):
         abs_client.get_data("DF_ID", output_format="xml")
 
 # Basic tests for placeholder methods
 def test_abs_list_dataflows_placeholder(abs_client, mock_abs_session_get):
     # Simulate a successful call to the guessed endpoint returning some JSON
+    """
+    Test that ABSApiClient.list_dataflows returns the expected JSON structure when the API responds successfully.
+    """
     mock_response = MagicMock()
     mock_response.status_code = 200
     mock_response.json.return_value = {"dataflows": [{"id": "DF1", "name": "Dataflow 1"}]}
@@ -604,6 +648,9 @@ def test_abs_list_dataflows_placeholder(abs_client, mock_abs_session_get):
     # Also check logs for warnings if caplog is used
 
 def test_abs_list_dataflows_api_error(abs_client, mock_abs_session_get):
+    """
+    Test that ABSApiClient.list_dataflows returns an error dictionary when a connection error occurs during the API request.
+    """
     mock_abs_session_get.side_effect = requests.exceptions.ConnectionError("Network down")
     result = abs_client.list_dataflows()
     assert "error" in result
@@ -613,6 +660,11 @@ def test_abs_list_dataflows_api_error(abs_client, mock_abs_session_get):
 
 def test_abs_get_dataflow_details_placeholder(abs_client, mock_abs_session_get):
     # Simulate a successful call to the guessed endpoint
+    """
+    Test that ABSApiClient.get_dataflow_details returns the expected structure for a successful API response.
+    
+    Verifies that the method correctly parses and returns the JSON structure when the API responds with a valid dataflow details payload.
+    """
     mock_response = MagicMock()
     mock_response.status_code = 200
     mock_response.json.return_value = {"structure": {"id": "DSD_DF1", "dimensions": []}}
@@ -623,6 +675,9 @@ def test_abs_get_dataflow_details_placeholder(abs_client, mock_abs_session_get):
     assert result["structure"]["id"] == "DSD_DF1"
 
 def test_abs_get_dataflow_details_api_error(abs_client, mock_abs_session_get):
+    """
+    Test that `get_dataflow_details` returns an error dictionary when a timeout exception occurs during the API request.
+    """
     mock_abs_session_get.side_effect = requests.exceptions.Timeout("Request timed out")
     result = abs_client.get_dataflow_details("DF1_TIMEOUT")
     assert "error" in result

@@ -17,7 +17,10 @@ class IPFSynthesizer:
         """
                  Initialize the IPFSynthesizer with seed microdata, marginal constraints, and IPF parameters.
                  
-                 Validates and stores the seed DataFrame, constraint DataFrames, constraint keys, and value columns. Determines IPF parameters (`max_iterations`, `tolerance`) from arguments, configuration, or defaults. Initializes uniform weights for the seed data and sets the total population target, defaulting to the sum of the first constraint if not provided. Prepares the synthesizer for fitting and sampling synthetic populations.
+                 Validates and stores the seed DataFrame, constraint DataFrames, constraint keys, and value columns. Determines IPF parameters (`max_iterations`, `tolerance`) from direct arguments, configuration, or defaults. Initializes uniform weights for the seed data and sets the total population target, resolving from direct argument, configuration, or the sum of the first constraint's value column if available. Prepares the synthesizer for fitting and sampling synthetic populations.
+                 
+                 Raises:
+                     ValueError: If input DataFrames are empty, types are incorrect, or required columns are missing.
                  """
         # --- Input Validations ---
         if not isinstance(seed_df, pd.DataFrame) or seed_df.empty:

@@ -9,12 +9,9 @@ logger = logging.getLogger(__name__)
 class SeedGenerator:
     def __init__(self, raw_yaml_config: dict):
         """
-        Initialize a SeedGenerator instance with a raw parameter configuration dictionary (from YAML).
-        It transforms this configuration into an internal format usable by generate_seed_data.
-
-        Args:
-            raw_yaml_config (dict): The configuration dictionary loaded directly from the parameters YAML file.
-                                    Expected to have 'columns' list and optionally 'num_rows'.
+        Initialize the SeedGenerator with a raw YAML configuration dictionary.
+        
+        Validates the configuration, extracts dataset metadata, and transforms the column definitions into an internal format for synthetic data generation. Raises a TypeError if the input is not a dictionary and a ValueError if the required 'columns' list is missing or invalid.
         """
         if not isinstance(raw_yaml_config, dict):
             raise TypeError("raw_yaml_config must be a dictionary.")
@@ -36,8 +33,13 @@ class SeedGenerator:
 
     def _transform_yaml_columns_config(self, yaml_columns_list: list) -> list:
         """
-        Transforms the 'columns' list from the YAML structure to the internal configuration format
-        expected by `generate_seed_data`.
+        Convert a YAML-style columns configuration list into the internal format required for seed data generation.
+        
+        Parameters:
+            yaml_columns_list (list): List of column definitions from the YAML configuration.
+        
+        Returns:
+            list: A list of processed column configuration dictionaries, each normalized for downstream data generation.
         """
         processed_columns = []
         for col_yaml in yaml_columns_list:
@@ -101,7 +103,12 @@ class SeedGenerator:
 
     def _generate_sdv_metadata(self) -> SingleTableMetadata:
         """
-        Create an SDV SingleTableMetadata object from the *processed* column definitions.
+        Create and return an SDV SingleTableMetadata object based on the processed column configurations.
+        
+        Each column is added to the metadata with its name, synthetic data type, PII flag, computer representation, and datetime format if applicable.
+        
+        Returns:
+            SingleTableMetadata: The constructed metadata object representing the table schema.
         """
         metadata = SingleTableMetadata()
         logger.debug("Generating SDV metadata from processed parameters...")
@@ -131,19 +138,18 @@ class SeedGenerator:
 
     def generate_seed_data(self, num_rows: int) -> pd.DataFrame:
         """
-        Generate a synthetic seed dataset as a Pandas DataFrame according to the processed parameter configuration.
+        Generate a synthetic seed dataset as a pandas DataFrame according to the processed column configuration.
         
-        Each column is generated independently based on its specified type and distribution.
+        Each column is generated independently based on its specified type and distribution, supporting sequential or UUID IDs, various numerical distributions (Gaussian, uniform, lognormal), categorical distributions (uniform or with explicit probabilities), and uniform datetime ranges. Unsupported or invalid configurations raise exceptions or result in columns filled with NaN values.
         
         Parameters:
-            num_rows (int): Number of rows to generate. This is a required argument.
+            num_rows (int): The number of rows to generate. Must be a positive integer.
         
         Returns:
-            pd.DataFrame: DataFrame containing the generated synthetic seed data.
+            pd.DataFrame: A DataFrame containing the generated synthetic seed data.
         
         Raises:
-            ValueError: If num_rows is not positive, or if the configuration for a column is invalid
-                        or a specified distribution type is unsupported.
+            ValueError: If num_rows is not positive, or if a column configuration or distribution type is invalid or unsupported.
         """
         if not isinstance(num_rows, int) or num_rows <= 0:
             raise ValueError("Number of rows to generate must be a positive integer.")

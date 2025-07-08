@@ -471,10 +471,16 @@ def test_combine_dataframes_with_sort_and_different_cols(df1, df3_different_cols
 
 
 def test_combine_dataframes_ignore_index_false(df1, df2):
+    """
+    Test that combining DataFrames with `ignore_index=False` preserves the original row indices in the resulting DataFrame.
+    """
     combined = combine_dataframes([df1, df2], ignore_index=False)
     assert list(combined.index) == [0, 1, 0, 1]
 
 def test_combine_dataframes_with_source_column(df1, df2):
+    """
+    Test that combine_dataframes adds a source column indicating the origin DataFrame index and does not modify the original DataFrames.
+    """
     source_col_name = "source_idx"
     combined = combine_dataframes([df1, df2], source_column_name=source_col_name)
     assert len(combined) == 4
@@ -485,6 +491,11 @@ def test_combine_dataframes_with_source_column(df1, df2):
     assert source_col_name not in df2.columns
 
 def test_combine_dataframes_with_source_column_existing_col_warning(df1, caplog):
+    """
+    Test that combine_dataframes logs a warning and overwrites an existing source column when source_column_name matches a column in an input DataFrame.
+    
+    Verifies that the warning message is present in the logs and that the resulting source column contains the correct DataFrame indices.
+    """
     df1_copy = df1.copy()
     source_col_name = "A" # Existing column name
     df_other = pd.DataFrame({'C': [5,6]})
@@ -496,11 +507,17 @@ def test_combine_dataframes_with_source_column_existing_col_warning(df1, caplog)
     assert list(combined[source_col_name]) == [0,0,1,1] # Check it was indeed overwritten with index
 
 def test_combine_dataframes_with_source_column_empty_dfs_list(caplog):
+    """
+    Test that combining an empty list of DataFrames with a source column returns an empty DataFrame and logs a warning.
+    """
     combined = combine_dataframes([], source_column_name="source")
     assert combined.empty
     assert "Input list of DataFrames is empty." in caplog.text # Ensure it still handles empty list
 
 def test_combine_dataframes_with_source_column_single_df(df1):
+    """
+    Test that combining a single DataFrame with a source column adds the column with all values set to 0.
+    """
     source_col_name = "origin"
     combined = combine_dataframes([df1], source_column_name=source_col_name)
     assert len(combined) == len(df1)
@@ -508,6 +525,9 @@ def test_combine_dataframes_with_source_column_single_df(df1):
     assert all(combined[source_col_name] == 0)
 
 def test_combine_dataframes_invalid_source_column_name(df1, df2):
+    """
+    Test that combine_dataframes raises a ValueError when given an empty string as the source column name.
+    """
     with pytest.raises(ValueError, match="source_column_name must be a non-empty string if provided."):
         combine_dataframes([df1, df2], source_column_name="") # Empty string
     # None is acceptable (default), so no test for that raising error here.

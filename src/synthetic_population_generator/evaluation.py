@@ -17,7 +17,14 @@ class EvaluationError(Exception):
     pass
 
 def _load_sdv_metadata(metadata_path: str = None, real_df: pd.DataFrame = None) -> SingleTableMetadata:
-    """Loads SDV metadata from a JSON file or detects it from the real data."""
+    """
+    Load SDV metadata from a JSON file or automatically detect it from a real DataFrame.
+    
+    If a metadata file path is provided, attempts to load and parse the metadata from the file. If loading fails or no path is given, and a non-empty real DataFrame is provided, metadata is auto-detected from the DataFrame. Raises EvaluationError if neither a valid metadata file nor a suitable DataFrame is available.
+    
+    Returns:
+        SingleTableMetadata: The loaded or detected SDV metadata object.
+    """
     metadata = SingleTableMetadata()
     if metadata_path:
         try:
@@ -48,21 +55,13 @@ def _run_sdv_evaluation_on_dfs(
     sdv_metadata: SingleTableMetadata
 ) -> Tuple[Dict[str, Any], pd.DataFrame]:
     """
-    Runs SDV's evaluation functions on a given pair of real and synthetic data subsets.
-
-    Args:
-        real_data_subset: The real data subset.
-        synthetic_data_subset: The synthetic data subset.
-        sdv_metadata: SDV SingleTableMetadata object relevant to these subsets.
-
+    Evaluate the quality of synthetic data against real data subsets using SDV.
+    
+    Runs SDV's evaluation on the provided real and synthetic data subsets, returning an overall quality score and detailed per-column metrics. If either subset is empty, returns empty results.
+    
     Returns:
-        A tuple containing:
-            - overall_scores (dict): Dictionary of overall quality scores (e.g., from QualityReport).
-            - column_details_df (pd.DataFrame): Per-column metrics from sdv.evaluate(aggregate=False).
-            # Diagnostic results and figures will be added later
-
-    Raises:
-        EvaluationError: If SDV evaluation fails critically.
+        overall_scores (dict): Dictionary containing the overall SDV quality score.
+        column_details_df (pd.DataFrame): DataFrame with per-column evaluation metrics.
     """
     if real_data_subset.empty or synthetic_data_subset.empty:
         logger.warning("One or both data subsets are empty. Skipping SDV evaluation for this subset.")
@@ -116,7 +115,11 @@ def _run_sdv_evaluation_on_dfs(
 
 
 def _load_cohort_definitions(cohort_definitions_path: str = None) -> Dict[str, Any]:
-    """Loads cohort definitions from a JSON file."""
+    """
+    Load cohort definitions from a JSON file, returning them as a dictionary.
+    
+    If no file path is provided, returns an empty dictionary. Raises EvaluationError if the file is missing, contains invalid JSON, or does not contain a dictionary.
+    """
     if not cohort_definitions_path:
         return {}
     try:
@@ -143,8 +146,23 @@ def generate_evaluation_report(
     output_json_metrics_path: str = None
 ) -> Dict[str, Any]:
     """
-    Generates a comprehensive evaluation comparing synthetic data to real data.
-    (HTML report generation is currently a placeholder).
+    Generate a comprehensive evaluation comparing synthetic data to real data, including optional cohort-based analysis and report generation.
+    
+    This function validates input dataframes, loads or auto-detects SDV metadata, and performs a full-dataset quality evaluation using SDV metrics. If cohort definitions are provided, it evaluates synthetic data quality within each cohort by filtering both datasets and running the same evaluation. Results are collected into a nested metrics dictionary, which can be saved as JSON and/or a placeholder HTML report. The function returns a summary dictionary with the overall quality score and cohort evaluation counts.
+    
+    Parameters:
+        real_df (pd.DataFrame): The real data to use as the reference for evaluation.
+        synthetic_df (pd.DataFrame): The synthetic data to be evaluated.
+        sdv_metadata_path (str, optional): Path to an SDV metadata JSON file. If not provided, metadata is auto-detected from real_df.
+        cohort_definitions_path (str, optional): Path to a JSON file defining cohorts for subgroup analysis.
+        report_html_path (str, optional): Path to save an HTML report (currently a placeholder).
+        output_json_metrics_path (str, optional): Path to save detailed evaluation metrics as a JSON file.
+    
+    Returns:
+        Dict[str, Any]: A summary containing the overall quality score and, if applicable, counts of cohorts evaluated, skipped, or errored.
+    
+    Raises:
+        EvaluationError: If either real_df or synthetic_df is empty.
     """
     logger.info("Starting synthetic data evaluation process...")
     if real_df.empty:

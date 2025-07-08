@@ -225,10 +225,10 @@ class ABSApiClient:
 
     def __init__(self, config: dict = None):
         """
-        Initialize the ABSApiClient.
-
-        Args:
-            config (dict, optional): Application configuration. Used for future settings like timeout or proxy.
+        Initialize the ABSApiClient for accessing the Australian Bureau of Statistics Data API.
+        
+        Parameters:
+            config (dict, optional): Optional configuration for future extensibility, such as timeout or proxy settings.
         """
         self.config = config if config is not None else {}
         self.session = requests.Session()
@@ -243,22 +243,22 @@ class ABSApiClient:
                       stream: bool = False,
                       timeout: int = 30) -> requests.Response:
         """
-        Internal helper method to make GET requests to the ABS API.
-
-        Args:
-            endpoint_path (str): API endpoint path (e.g., "data/ABS_CENSUS2021_B01/1.AUS.A").
-            params (dict, optional): URL query parameters.
-            custom_headers (dict, optional): Custom request headers to merge with session headers.
-            stream (bool, optional): Whether to stream the response. Defaults to False.
-            timeout (int, optional): Request timeout in seconds. Defaults to 30.
-
-        Returns:
-            requests.Response: The response object.
-
-        Raises:
-            requests.exceptions.HTTPError: For 4xx or 5xx status codes.
-            requests.exceptions.RequestException: For other request issues.
-        """
+                      Send a GET request to the ABS API endpoint and return the response.
+                      
+                      Parameters:
+                          endpoint_path (str): The API endpoint path to append to the base URL.
+                          params (dict, optional): Query parameters to include in the request.
+                          custom_headers (dict, optional): Additional headers to merge with the session headers.
+                          stream (bool, optional): If True, stream the response content.
+                          timeout (int, optional): Timeout for the request in seconds.
+                      
+                      Returns:
+                          requests.Response: The HTTP response object.
+                      
+                      Raises:
+                          requests.exceptions.HTTPError: If the response contains an HTTP error status code.
+                          requests.exceptions.RequestException: For other request-related errors.
+                      """
         full_url = urljoin(self.ABS_API_BASE_URL, endpoint_path)
 
         headers = self.session.headers.copy()
@@ -287,23 +287,23 @@ class ABSApiClient:
                  query_params: dict = None,
                  output_format: str = "csv") -> pd.DataFrame:
         """
-        Fetch data for a given dataflow from the ABS API.
-
-        Args:
-            dataflow_id (str): The ID of the dataflow (e.g., "ABS_ANNUAL_ERP_ASGS2021").
-            series_key (str, optional): The SDMX series key for filtering dimensions (e.g., "AUS.M.15-19" or "all").
-                                        Defaults to "all".
-            agency_id (str, optional): The agency ID, used as providerRef in the URL. Defaults to "ABS".
-            query_params (dict, optional): Other URL parameters like startPeriod, endPeriod, detail.
-            output_format (str, optional): Desired output format ("csv" or "json"). Defaults to "csv".
-
-        Returns:
-            pd.DataFrame: A pandas DataFrame containing the fetched data.
-
-        Raises:
-            ValueError: If an unsupported output_format is requested.
-            ABSApiClientError: For issues specific to ABS API interaction or data parsing.
-        """
+                 Fetches data from the ABS Data API for a specified dataflow and series key, returning the result as a pandas DataFrame.
+                 
+                 Parameters:
+                     dataflow_id (str): Identifier of the ABS dataflow to query.
+                     series_key (str, optional): SDMX series key for filtering dimensions, or "all" for all series. Defaults to "all".
+                     agency_id (str, optional): Agency identifier for the data provider. Defaults to "ABS".
+                     query_params (dict, optional): Additional query parameters for the API request.
+                     output_format (str, optional): Output format, either "csv" or "json". Defaults to "csv".
+                 
+                 Returns:
+                     pd.DataFrame: DataFrame containing the requested data. For CSV output, the DataFrame is parsed directly from the CSV response. For JSON output, a basic DataFrame is constructed if possible; otherwise, a NotImplementedError is raised.
+                 
+                 Raises:
+                     ValueError: If an unsupported output format is specified.
+                     ABSApiClientError: If there are issues with the API request or data parsing.
+                     NotImplementedError: If SDMX-JSON parsing is not supported for the returned structure.
+                 """
         if output_format not in ["csv", "json"]:
             raise ValueError(f"Unsupported output_format: '{output_format}'. Must be 'csv' or 'json'.")
 
@@ -391,9 +391,18 @@ class ABSApiClient:
 
     def list_dataflows(self, agency_id: str = "ABS", resource_id: str = "all", version: str = "latest", params: dict = None) -> dict:
         """
-        (Placeholder) Attempts to list available dataflows from the ABS API.
-        Actual implementation depends on ABS supporting a standard SDMX dataflow listing endpoint
-        and parsing the SDMX-JSON StructureMessage.
+        Attempt to list available dataflows from the ABS API using a guessed SDMX REST endpoint.
+        
+        This method is experimental and relies on the ABS API supporting a standard SDMX dataflow listing endpoint. If successful, returns the parsed JSON response; otherwise, returns a dictionary with error details.
+        
+        Parameters:
+            agency_id (str): The agency identifier to query. Defaults to "ABS".
+            resource_id (str): The resource identifier or "all" for all dataflows. Defaults to "all".
+            version (str): The version of the dataflow to query. Defaults to "latest".
+            params (dict, optional): Additional query parameters for the request.
+        
+        Returns:
+            dict: The JSON response from the ABS API if successful, or an error dictionary if the request fails or the endpoint is unsupported.
         """
         endpoint_path = f"dataflow/{agency_id}/{resource_id}/{version}"
         logger.info(f"Attempting to list dataflows from endpoint: {endpoint_path} (guessed SDMX standard).")
@@ -413,8 +422,9 @@ class ABSApiClient:
 
     def get_dataflow_details(self, dataflow_id: str, agency_id: str = "ABS", version: str = "latest", params: dict = None) -> dict:
         """
-        (Placeholder) Fetches and attempts to parse the Data Structure Definition (DSD) for a given dataflow.
-        Actual implementation requires parsing complex SDMX DSD structures.
+        Fetches the Data Structure Definition (DSD) for a specified ABS dataflow and returns the raw JSON response.
+        
+        If the request fails or parsing is not possible, returns a dictionary with error details and guidance to consult the ABS website for further information.
         """
         endpoint_path = f"datastructure/{agency_id}/{dataflow_id}/{version}"
         logger.info(f"Attempting to fetch DSD for dataflow '{dataflow_id}' from endpoint: {endpoint_path}")
