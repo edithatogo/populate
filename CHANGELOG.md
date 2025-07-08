@@ -37,38 +37,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     *   Added `populate evaluate` CLI command to `cli.py` for accessing this functionality.
     *   Added unit tests for `evaluation.py` (in `tests/test_evaluation.py`) and the `populate evaluate` CLI command (in `tests/test_cli.py`).
     *   Updated documentation (`docs/api.md`, `docs/usage.md`) for the new module and CLI command.
-*   **Basic Data Comparison Feature:** (Roadmap V4 - Task 3.4)
-    *   Added `src/synthetic_population_generator/comparison.py` module with functions:
-        *   `get_numerical_metrics`: Calculates mean, std, median, min, max, count, nulls for numerical series.
-        *   `get_categorical_metrics`: Calculates unique count, mode, mode frequency/percentage, nulls for categorical series.
-        *   `compare_columns`: Compares specified columns between two DataFrames, returning a structured dictionary of metrics. Handles missing columns and type differences.
-    *   Added `populate compare-data` CLI command:
-        *   Takes two input CSV files and a list of columns to compare.
-        *   Outputs a human-readable text report of side-by-side summary statistics.
-    *   Added comprehensive unit tests for the `comparison.py` module (`tests/test_comparison.py`) and the new CLI command (`tests/test_cli.py`).
-    *   Updated `docs/usage.md` with instructions for `populate compare-data` and `docs/api.md` with documentation for the `comparison` module.
-*   **Data Access Abstraction Layer Research Document:** (Roadmap V4 - Task 4.3)
-    *   Created `docs/research/data_access_abstraction.md` outlining the problem statement, goals, key data types for standardization, potential design approaches (Common Interface/Adapters, Standardized Query Language, Post-Fetch Transformation), considerations, and a proposed high-level design (recommending Common Interface with Adapters).
-*   **Contribution Guidelines:** (Roadmap V4 - Original Task 4.3)
-    *   Created `CONTRIBUTING.md` with guidelines for setting up the development environment, code style (Black, Flake8, MyPy), running tests via `nox`, and the process for submitting changes (branching, commit messages, Pull Requests).
-    *   Updated `README.md` to link to `CONTRIBUTING.md`.
 *   N/A (New changes will go here for the next version)
 
 ### Changed
-*   **Documentation Finalization (Phase 1-3 Features):** (Roadmap V4 - Task 4.1)
-    *   Updated `README.md` with comprehensive project description, key features, installation, quick start example, and links to detailed documentation.
-    *   Reviewed and updated `docs/usage.md` for CLI command accuracy, numbering, examples, and overall clarity. Ensured consistency with current tool capabilities.
-    *   Reviewed and updated `docs/api.md` to include all relevant public modules/classes/functions (including `SeedGenerator`) and ensure descriptions are accurate.
-    *   Reviewed `docs/cohort_workflows.md` for clarity and consistency with current CLI tool usage.
-    *   Reviewed `docs/research/conditional_synthesis.md` for continued relevance.
-*   **Packaging and Distribution Preparations:** (Roadmap V4 - Task 4.2)
-    *   Reviewed and updated `pyproject.toml`:
-        *   Updated project `description` to be more comprehensive.
-        *   Added relevant `keywords` like "ipf", "abs", "iterative proportional fitting".
-        *   Moved `click` and `PyYAML` from dev dependencies to main dependencies.
-        *   Corrected placeholder author email format to prevent build errors.
-    *   Successfully simulated package build using `python -m build` after installing the `build` package.
-    *   Added a section to `docs/usage.md` explaining how to install from a locally built wheel package.
 *   **Project Direction & Roadmap V4:**
     *   Significant strategic pivot based on user feedback: short-term focus is now on generating microdata from **aggregate data tables** (e.g., from StatsNZ) and user-defined parameters/distributions, likely using **Iterative Proportional Fitting (IPF)**.
     *   The existing SDV-based microdata synthesis capabilities are now considered secondary for the immediate term, potentially for generating seed microdata for IPF or for advanced attribute enhancement on an IPF-generated base population.
