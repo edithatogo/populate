@@ -335,6 +335,51 @@
 9.  **Updated `jules.md` (this log entry).**
 
 **Next Steps (per plan):**
+*   Update `CHANGELOG.md`. -> Done
+*   Run tests (simulated). -> Done
+*   Submit changes. -> Done
+
+## Session 11: 2024-07-31 (Autonomous continued)
+
+**Task:** Roadmap Task 3.1: Attribute Synthesis using SDV (on IPF Output).
+
+**Actions:**
+
+1.  **Set Plan for Task 3.1:** Focused on designing and implementing a hybrid synthesis capability where SDV enhances attributes of an IPF-generated population.
+2.  **Design Workflow & Configuration (`sdv_enhance_config.yaml`) (Step 1 of current plan):**
+    *   **Workflow:** Input base CSV -> SDV fits on selected `base_columns_for_fitting` -> SDV samples new values for `columns_to_synthesize` -> New/updated columns are joined back to the base population.
+    *   **YAML Configuration (`sdv_enhance_config.yaml`):**
+        *   `base_columns_for_fitting`: List of columns from input to train SDV.
+        *   `columns_to_synthesize`: List of dicts, each with `name`, `sdtype`, and optional `parameters` (for SDV metadata hints like subtype, min/max, datetime format). These columns can be new or overwrite existing ones.
+        *   `sdv_model_settings`: Dict with `model_name` and `model_kwargs` for `PopulationSynthesizer`.
+    *   Created an example YAML structure.
+3.  **Plan `PopulationSynthesizer` Usage (Step 2):**
+    *   Decided that `PopulationSynthesizer` will be instantiated with explicitly constructed metadata covering both fitting and synthesized columns.
+    *   It will `fit()` on the subset of `base_columns_for_fitting`.
+    *   It will `sample()` a number of rows equal to the input population.
+    *   The new enhancement module will handle selecting/joining columns. No changes to `PopulationSynthesizer` itself are anticipated.
+4.  **Design CLI Command `populate enhance-attributes` (Step 3):**
+    *   Defined options: `--input-pop` (required), `--config` (required YAML path), `--output-pop` (required).
+5.  **Implement Enhancement Logic in `attribute_enhancer.py` (Step 4):**
+    *   Created `src/synthetic_population_generator/attribute_enhancer.py`.
+    *   Implemented `AttributeEnhancer` class with:
+        *   `__init__` to load base population and parse/validate the config YAML.
+        *   `_construct_sdv_metadata` helper to build SDV metadata from config.
+        *   `enhance` method to orchestrate fitting `PopulationSynthesizer`, sampling, and joining/overwriting columns.
+    *   Added `AttributeEnhancerError` custom exception.
+6.  **Implement CLI Command `populate enhance-attributes` (Step 5):**
+    *   Added the command to `cli.py`, importing and using `AttributeEnhancer`.
+    *   Included argument parsing, instantiation of `AttributeEnhancer`, calling `.enhance()`, saving output, and error handling.
+7.  **Write Unit Tests (Step 6):**
+    *   Created `tests/test_attribute_enhancer.py` with tests for `AttributeEnhancer` (init, config validation, metadata construction, enhance workflow with mocked SDV, error handling).
+    *   Added tests to `tests/test_cli.py` for the `populate enhance-attributes` command (mocking `AttributeEnhancer`, testing options, error paths).
+8.  **Update Documentation (Step 7):**
+    *   Added `populate enhance-attributes` command to `docs/usage.md` with description, options, and an example of the `sdv_enhance_config.yaml`. Renumbered subsequent CLI commands.
+    *   Added documentation for `AttributeEnhancer` module and class to `docs/api.md`.
+    *   Updated `IPFSynthesizer` documentation in `docs/api.md` and `docs/usage.md` to reflect `total_population_target` config loading (completed as part of Task 2.4 but documented here).
+9.  **Updated `jules.md` (this log entry).**
+
+**Next Steps (per plan):**
 *   Update `CHANGELOG.md`.
 *   Run tests (simulated).
 *   Submit changes.

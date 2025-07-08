@@ -23,6 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
         *   Supports various ABS API query parameters like `dataflow-id`, `series-key`, time periods, etc.
     *   Added unit tests for `ABSApiClient` (in `tests/test_data_loader.py`) and the `fetch-abs-data` CLI command (in `tests/test_cli.py`).
     *   Updated documentation (`docs/usage.md`, `docs/api.md`) for the new client and CLI command.
+*   **Hybrid Attribute Synthesis (SDV on IPF Output):** (Roadmap V4 - Task 3.1)
+    *   Implemented `AttributeEnhancer` class in `src/synthetic_population_generator/attribute_enhancer.py`. This class takes a base population (e.g., from IPF) and a YAML configuration to synthesize new attributes or overwrite existing ones using specified SDV models.
+    *   Added `populate enhance-attributes` CLI command for using this feature. It requires an input population CSV, a configuration YAML, and an output path.
+    *   The YAML configuration allows specifying `base_columns_for_fitting` (columns from input to train SDV), `columns_to_synthesize` (name, sdtype, and optional SDV parameters for target columns), and `sdv_model_settings` (model name and kwargs).
+    *   Added unit tests for `AttributeEnhancer` (in `tests/test_attribute_enhancer.py`) and the new CLI command (in `tests/test_cli.py`).
+    *   Updated documentation (`docs/usage.md`, `docs/api.md`) with details on the new feature, CLI command, and YAML configuration format.
 *   N/A (New changes will go here for the next version)
 
 ### Changed

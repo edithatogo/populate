@@ -402,7 +402,10 @@ The `populate` CLI provides commands for common operations. Ensure you have inst
         *   `-cv, --constraint-values NAME`: (Required, Multiple) Name of the value/count column in the corresponding constraint table.
         *   `-o, --output-file FILEPATH`: (Required) Output path for the synthetic population.
         *   `-n, --num-rows N`: (Required) Number of synthetic individuals to sample.
-        *   `--max-iterations INT`, `--tolerance FLOAT`, `--total-pop-target FLOAT`: IPF control parameters.
+        *   `--max-iterations INT`: Max iterations for IPF. Defaults to value in `config.yaml` or 100.
+        *   `--tolerance FLOAT`: Convergence tolerance. Defaults to value in `config.yaml` or 1e-4.
+        *   `--total-pop-target FLOAT`: Optional target total population. Defaults to value in `config.yaml` or sum of first constraint.
+    *   **IPF Parameter Configuration:** The `max-iterations`, `tolerance`, and `total-pop-target` for the IPF process can be set in the `config.yaml` file under the `ipf_synthesizer` section. CLI options for these parameters will override any values set in the configuration file. If neither CLI nor config specifies a value, internal defaults are used (100 for iterations, 1e-4 for tolerance, and sum of first constraint for total population target if applicable).
     *   **Constraint Table CSV Format:**
         *   Each constraint table provided via `--constraint-csv` must be a CSV file.
         *   It should contain columns that match the dimension names specified in the corresponding `--constraint-keys` option. These dimension column names in the constraint CSV must also match column names present in your `--seed-csv` file.

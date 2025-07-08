@@ -1370,6 +1370,80 @@ def test_fetch_abs_data_json_success(mock_json_dump, mock_file_open_abs, mock_ab
     # For now, confirming the success message and mock calls is the primary goal.
 
 
+# --- Tests for 'enhance-attributes' CLI command ---
+from src.synthetic_population_generator.attribute_enhancer import AttributeEnhancer, AttributeEnhancerError
+
+@patch('src.synthetic_population_generator.cli.AttributeEnhancer', autospec=True)
+@patch('pandas.read_csv')
+@patch('pandas.DataFrame.to_csv')
+def test_enhance_attributes_success(mock_to_csv, mock_read_csv, mock_enhancer_class, tmp_path):
+    runner = CliRunner()
+    mock_enhancer_instance = mock_enhancer_class.return_value
+
+    mock_input_df = pd.DataFrame({'id': [1,2,3], 'age': [20,30,40]})
+    mock_read_csv.return_value = mock_input_df
+
+    mock_enhanced_df = pd.DataFrame({'id': [1,2,3], 'age': [20,30,40], 'income': [50,60,70]})
+    mock_enhancer_instance.enhance.return_value = mock_enhanced_df
+
+    input_pop_file = tmp_path / "input_pop.csv"; input_pop_file.touch()
+    config_file = tmp_path / "enhance_config.yaml"; config_file.touch() # Content doesn't matter due to mock
+    output_pop_file = tmp_path / "enhanced_pop.csv"
+
+    result = runner.invoke(populate, [
+        'enhance-attributes',
+        '--input-pop', str(input_pop_file),
+        '--config', str(config_file),
+        '--output-pop', str(output_pop_file)
+    ])
+
+    assert result.exit_code == 0, f"CLI Error: {result.output}"
+    mock_read_csv.assert_called_once_with(str(input_pop_file))
+    mock_enhancer_class.assert_called_once_with(base_pop_df=mock_input_df, config_path=str(config_file))
+    mock_enhancer_instance.enhance.assert_called_once()
+    mock_to_csv.assert_called_once_with(str(output_pop_file), index=False)
+    assert f"Enhanced population data saved to '{output_pop_file}'." in result.output
+
+@patch('pandas.read_csv') # To control input df
+def test_enhance_attributes_input_pop_empty(mock_read_csv, tmp_path):
+    runner = CliRunner()
+    mock_read_csv.return_value = pd.DataFrame() # Empty df
+
+    input_pop_file = tmp_path / "empty_input_pop.csv"; input_pop_file.touch()
+    config_file = tmp_path / "dummy_config.yaml"; config_file.touch()
+    output_pop_file = tmp_path / "output_empty.csv"
+
+    result = runner.invoke(populate, [
+        'enhance-attributes',
+        '--input-pop', str(input_pop_file),
+        '--config', str(config_file),
+        '--output-pop', str(output_pop_file)
+    ])
+    assert result.exit_code == 1
+    assert f"Error: Input population file '{input_pop_file}' is empty." in result.output
+
+@patch('src.synthetic_population_generator.cli.AttributeEnhancer', autospec=True)
+@patch('pandas.read_csv')
+def test_enhance_attributes_enhancer_error(mock_read_csv, mock_enhancer_class, tmp_path):
+    runner = CliRunner()
+    mock_read_csv.return_value = pd.DataFrame({'id': [1]}) # Non-empty
+    mock_enhancer_instance = mock_enhancer_class.return_value
+    mock_enhancer_instance.enhance.side_effect = AttributeEnhancerError("Simulated enhancer failure")
+
+    input_pop_file = tmp_path / "input_pop_err.csv"; input_pop_file.touch()
+    config_file = tmp_path / "config_err.yaml"; config_file.touch()
+    output_pop_file = tmp_path / "output_err.csv"
+
+    result = runner.invoke(populate, [
+        'enhance-attributes',
+        '--input-pop', str(input_pop_file),
+        '--config', str(config_file),
+        '--output-pop', str(output_pop_file)
+    ])
+    assert result.exit_code == 1
+    assert "Error during attribute enhancement: Simulated enhancer failure" in result.output
+
+
 @patch('src.synthetic_population_generator.cli.ABSApiClient', autospec=True)
 def test_fetch_abs_data_client_error(mock_abs_client_class, tmp_path):
     runner = CliRunner()

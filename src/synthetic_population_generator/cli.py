@@ -55,6 +55,9 @@ def populate(ctx, config_file, log_level):
     logger.debug(f"Using configuration file: {config_file}")
     logger.debug(f"Loaded config: {config}")
 
+# Import AttributeEnhancer
+from .attribute_enhancer import AttributeEnhancer, AttributeEnhancerError
+
 
 @populate.command("list-collections")
 @click.option('--api-key',
@@ -749,6 +752,76 @@ def combine_datasets(ctx, input_file, output_file, add_source_column):
     except Exception as e:
         logger.error(f"An unexpected error occurred during 'combine-datasets': {e}", exc_info=True)
         click.secho(f"Error: Could not combine datasets. Check logs for details.", fg="red", err=True)
+        click.echo(f"Exception: {type(e).__name__}: {e}", err=True)
+        ctx.exit(1)
+
+@populate.command("enhance-attributes")
+@click.option('--input-pop',
+              type=click.Path(exists=True, dir_okay=False, readable=True),
+              required=True,
+              metavar='INPUT_CSV_PATH',
+              help="Path to the base input population CSV file (e.g., output from IPF).")
+@click.option('--config', '-cfg',
+              type=click.Path(exists=True, dir_okay=False, readable=True),
+              required=True,
+              metavar='SDV_ENHANCE_CONFIG_YAML',
+              help="Path to the YAML configuration file defining SDV model settings, "
+                   "base columns for fitting, and attributes to synthesize.")
+@click.option('--output-pop', '-o',
+              type=click.Path(dir_okay=False, writable=True, resolve_path=True),
+              required=True,
+              metavar='OUTPUT_CSV_PATH',
+              help="Path to save the output CSV file with enhanced attributes.")
+@click.pass_context
+def enhance_attributes(ctx, input_pop, config, output_pop):
+    """
+    Enhances an existing population dataset by synthesizing additional attributes or
+    re-synthesizing existing ones using SDV models.
+
+    This command takes a base population CSV (e.g., from IPF), and a YAML
+    configuration file that specifies:
+    1. Which columns from the base population to use for fitting an SDV model.
+    2. Which columns to synthesize (these can be new columns or existing ones to be overwritten).
+    3. SDV model settings (model name and keyword arguments).
+
+    The output is a new CSV file containing the original population with the
+    newly synthesized/enhanced attributes.
+    """
+    logger.info(f"Executing 'enhance-attributes'. Input population: {input_pop}, Config: {config}, Output: {output_pop}")
+
+    try:
+        click.echo(f"Loading base population from '{input_pop}'...")
+        base_pop_df = pd.read_csv(input_pop)
+        if base_pop_df.empty:
+            click.secho(f"Error: Input population file '{input_pop}' is empty.", fg="red", err=True)
+            ctx.exit(1)
+        click.echo(f"Loaded {len(base_pop_df)} records from base population.")
+
+        click.echo(f"Initializing AttributeEnhancer with config '{config}'...")
+        enhancer = AttributeEnhancer(base_pop_df=base_pop_df, config_path=config)
+
+        click.echo("Starting attribute enhancement process... (This may take some time for complex SDV models)")
+        enhanced_df = enhancer.enhance()
+        click.secho("Attribute enhancement process complete.", fg="green")
+
+        enhanced_df.to_csv(output_pop, index=False)
+        click.secho(f"Enhanced population data saved to '{output_pop}'.", fg="green")
+
+    except FileNotFoundError as e: # Should be caught by click.Path for input_pop/config
+        logger.error(f"File not found: {e.filename}", exc_info=True)
+        click.secho(f"Error: File not found - {e.filename}", fg="red", err=True)
+        ctx.exit(1)
+    except pd.errors.EmptyDataError as e:
+        logger.error(f"Input population file '{input_pop}' is empty or unreadable: {e}", exc_info=True)
+        click.secho(f"Error: Input population file '{input_pop}' is empty or contains no valid CSV data.", fg="red", err=True)
+        ctx.exit(1)
+    except AttributeEnhancerError as ae_err:
+        logger.error(f"AttributeEnhancerError: {ae_err}", exc_info=True)
+        click.secho(f"Error during attribute enhancement: {ae_err}", fg="red", err=True)
+        ctx.exit(1)
+    except Exception as e:
+        logger.error(f"An unexpected error occurred during 'enhance-attributes': {e}", exc_info=True)
+        click.secho(f"Error: Could not enhance attributes. Check logs for details.", fg="red", err=True)
         click.echo(f"Exception: {type(e).__name__}: {e}", err=True)
         ctx.exit(1)
 

@@ -337,9 +337,10 @@ to match aggregate constraint totals.
                                                the weights will sum to the total of the first
                                                constraint table. Defaults to `None`.
 *   `config` (dict, optional): A configuration dictionary, typically from `config.yaml`.
-                                 If provided, `max_iterations` and `tolerance` can be sourced
-                                 from `config['ipf_synthesizer']` if not given as direct arguments.
-                                 Direct arguments take precedence. Defaults to `None`.
+                                 If provided, `max_iterations`, `tolerance`, and `total_population_target`
+                                 can be sourced from `config['ipf_synthesizer']` if not given as
+                                 direct arguments. Direct arguments take precedence over config values,
+                                 which take precedence over hardcoded defaults. Defaults to `None`.
 
 
 **Attributes:**
@@ -444,6 +445,53 @@ Compares specified columns between two DataFrames and returns a dictionary of me
     The `type` key indicates the determined type for comparison or the status of the column's presence.
     `df1_metrics` and `df2_metrics` contain the statistical summaries for the column from each DataFrame,
     or an error message if the column is missing, not comparable, or an error occurred during metric calculation.
+
+---
+
+## `src.synthetic_population_generator.attribute_enhancer`
+
+This module provides tools for enhancing an existing population dataset by synthesizing
+additional attributes or re-synthesizing existing ones using SDV models.
+
+### Class `AttributeEnhancer`
+
+```python
+AttributeEnhancer(base_pop_df: pd.DataFrame, config_path: str)
+```
+
+Orchestrates the attribute enhancement process. It takes a base population DataFrame
+and a YAML configuration file that specifies which columns to use for fitting an
+SDV model, which new or existing columns to synthesize, and the SDV model settings.
+
+**Parameters:**
+
+*   `base_pop_df` (pd.DataFrame): The base population DataFrame to be enhanced.
+*   `config_path` (str): Path to the YAML configuration file. The YAML file should define:
+    *   `base_columns_for_fitting` (list): Columns from `base_pop_df` to train the SDV model.
+    *   `columns_to_synthesize` (list of dicts): Each dict defines a column to synthesize,
+        including `name` (str), `sdtype` (str), and optional `parameters` (dict) for SDV metadata hints
+        (e.g., `{"subtype": "integer", "min": 0}`).
+    *   `sdv_model_settings` (dict): Contains `model_name` (str) for the SDV model and
+        `model_kwargs` (dict) for the SDV model's constructor.
+
+**Methods:**
+
+*   `enhance() -> pd.DataFrame`
+    *   Performs the attribute enhancement.
+    *   It fits an SDV model (specified in the config) on the `base_columns_for_fitting`
+        from the input `base_pop_df`.
+    *   It then samples a new dataset of the same length as `base_pop_df`.
+    *   Columns specified in `columns_to_synthesize` are taken from this new sample and
+        are used to overwrite existing columns or add new columns to the original `base_pop_df`.
+    *   **Returns:** `pd.DataFrame` - The enhanced population DataFrame with new/overwritten attributes.
+    *   **Raises:** `AttributeEnhancerError` if configuration is invalid, file operations fail,
+                    or SDV model fitting/sampling fails.
+
+### Exception `AttributeEnhancerError`
+```python
+AttributeEnhancerError
+```
+Custom exception raised for errors specific to `AttributeEnhancer` operations.
 
 ---
 
