@@ -17,6 +17,7 @@ from .ipf_synthesizer import IPFSynthesizer
 # Import SeedGenerator
 from .seed_generator import SeedGenerator
 import yaml # For loading seed parameters YAML
+from .data_loader import ABSApiClient, ABSApiClientError # Added ABS imports
 
 @click.group(context_settings=dict(help_option_names=['-h', '--help']))
 @click.option('--config-file',
@@ -53,6 +54,11 @@ def populate(ctx, config_file, log_level):
     logger.info(f"PopuLate CLI started. Effective log level: {logging.getLogger().getLevelname(logging.getLogger().getEffectiveLevel())}")
     logger.debug(f"Using configuration file: {config_file}")
     logger.debug(f"Loaded config: {config}")
+
+# Import AttributeEnhancer
+from .attribute_enhancer import AttributeEnhancer, AttributeEnhancerError
+# Import Evaluation components
+from .evaluation import generate_evaluation_report, EvaluationError
 
 
 @populate.command("list-collections")
@@ -165,55 +171,91 @@ def fetch_data(ctx, collection_name, output_file, odata_filter, odata_select, od
               metavar='OUTPUT_CSV', show_default=True)
 @click.option('--conditions', '-c',
               type=str,
-              required=True,
-              help="JSON string defining filter conditions. "
-                   "Example: '{\"age\":[\">\",18], \"city\":\"Auckland\"}'")
+              default=None, # No longer required, one of conditions or conditions_file must be used
+              help="JSON string defining filter conditions. Example: '{\"age\":[\">\",18], \"city\":\"Auckland\"}'."
+                   " Use either this or --conditions-file.")
+@click.option('--conditions-file', '-cf',
+              type=click.Path(exists=True, dir_okay=False, readable=True),
+              default=None,
+              help="Path to a JSON file defining filter conditions. Use either this or --conditions.")
 @click.pass_context
-def filter_data(ctx, input_csv_path, output_file, conditions):
+def filter_data(ctx, input_csv_path, output_file, conditions, conditions_file):
     """
     Filter rows from a CSV file based on JSON-defined conditions and save the result to a new CSV file.
     
+    Conditions can be provided either as a direct JSON string via --conditions or from a JSON file via --conditions-file.
+    One of these two options must be provided.
+
     Parameters:
         input_csv_path (str): Path to the input CSV file to be filtered.
         output_file (str): Path where the filtered CSV will be saved.
-        conditions (str): JSON string specifying filter conditions as a dictionary.
+        conditions (str, optional): JSON string specifying filter conditions as a dictionary.
+        conditions_file (str, optional): Path to a JSON file specifying filter conditions.
     
-    The conditions parameter must be a valid JSON object where each key is a column name and each value is a filter operation and value (e.g., '{"age": [">", 25]}'). If the input file is empty or malformed, an empty output file is created or an error is reported.
+    The conditions (from string or file) must be a valid JSON object where each key is a column name
+    and each value is a filter operation and value (e.g., '{"age": [">", 25]}').
+    If the input file is empty or malformed, an empty output file is created or an error is reported.
     """
-    logger.info(f"Executing 'filter-data'. Input: {input_csv_path}, Output: {output_file}, Conditions: {conditions}")
+    if not conditions and not conditions_file:
+        msg = "Error: Either --conditions or --conditions-file must be provided."
+        logger.error(msg)
+        click.secho(msg, fg="red", err=True)
+        ctx.exit(1)
+    if conditions and conditions_file:
+        msg = "Error: Use either --conditions or --conditions-file, not both."
+        logger.error(msg)
+        click.secho(msg, fg="red", err=True)
+        ctx.exit(1)
+
+    logger.info(f"Executing 'filter-data'. Input: {input_csv_path}, Output: {output_file}")
+    if conditions:
+        logger.info(f"Using conditions from string: {conditions}")
+    if conditions_file:
+        logger.info(f"Using conditions from file: {conditions_file}")
+
+    conditions_dict = None
+    try:
+        if conditions_file:
+            with open(conditions_file, 'r') as f:
+                conditions_dict = json.load(f)
+        elif conditions: # conditions string must be present if conditions_file is not
+            conditions_dict = json.loads(conditions)
+
+        if not isinstance(conditions_dict, dict):
+            # This should ideally be caught by json.load or json.loads if JSON is not an object
+            # but as an extra check if it somehow decodes to non-dict.
+            raise ValueError("Conditions JSON (from string or file) must decode to a dictionary object.")
+
+    except json.JSONDecodeError as e:
+        source = f"file '{conditions_file}'" if conditions_file else "string"
+        logger.error(f"Invalid JSON format for conditions from {source}. Error: {e}", exc_info=True)
+        click.secho(f"Error: Invalid JSON format for conditions from {source}. Details: {e}", fg="red", err=True)
+        ctx.exit(1)
+    except FileNotFoundError: # Should be caught by click.Path for conditions_file
+        logger.error(f"Conditions file not found: {conditions_file}", exc_info=True)
+        click.secho(f"Error: Conditions file '{conditions_file}' not found.", fg="red", err=True)
+        ctx.exit(1)
+    except ValueError as e: # For our custom dict check or other value errors during loading
+        logger.error(f"Error processing conditions: {e}", exc_info=True)
+        click.secho(f"Error: {e}", fg="red", err=True)
+        ctx.exit(1)
+
 
     try:
         click.echo(f"Loading data from '{input_csv_path}'...")
         input_df = pd.read_csv(input_csv_path)
         if input_df.empty:
-            # Check if the file itself was empty or just had no data rows but headers
-            if input_df.columns.empty and open(input_csv_path).read(1): # File has content but no headers
+            if input_df.columns.empty and open(input_csv_path).read(1):
                  click.secho(f"Error: Input data file '{input_csv_path}' seems to be malformed or not a valid CSV.", fg="red", err=True)
-                 ctx.exit(1) # Exit with error code
-
+                 ctx.exit(1)
             click.secho(f"Warning: Input data file '{input_csv_path}' is empty (no data rows). Output will also be empty.", fg="yellow")
-            # Create an empty output file, preserving headers if they existed
             pd.DataFrame(columns=input_df.columns).to_csv(output_file, index=False)
             click.secho(f"Empty filtered data (with headers if present in input) saved to '{output_file}'.", fg="green")
             return
 
         click.echo(f"Loaded {len(input_df)} rows from input data.")
-
-        try:
-            conditions_dict = json.loads(conditions)
-            if not isinstance(conditions_dict, dict):
-                raise ValueError("Conditions JSON string must decode to a dictionary.")
-        except json.JSONDecodeError as e:
-            logger.error(f"Invalid JSON string for conditions: {conditions}. Error: {e}", exc_info=True)
-            click.secho(f"Error: Invalid JSON format for --conditions value. Details: {e}", fg="red", err=True)
-            ctx.exit(1)
-        except ValueError as e: # For our custom check
-            logger.error(f"Conditions must be a dictionary. Provided: {conditions_dict}", exc_info=True)
-            click.secho(f"Error: --conditions must be a JSON object (dictionary). Details: {e}", fg="red", err=True)
-            ctx.exit(1)
-
         click.echo(f"Applying filter conditions: {conditions_dict}")
-        from .utils import filter_dataframe # filter_dataframe is already in .utils
+        from .utils import filter_dataframe
         filtered_df = filter_dataframe(input_df, conditions_dict)
 
         click.echo(f"Filtering complete. {len(filtered_df)} rows remaining out of {len(input_df)}.")
@@ -232,6 +274,93 @@ def filter_data(ctx, input_csv_path, output_file, conditions):
     except Exception as e:
         logger.error(f"An unexpected error occurred during 'filter-data': {e}", exc_info=True)
         click.secho(f"Error: Could not filter data. Check logs for details.", fg="red", err=True)
+        click.echo(f"Exception: {type(e).__name__}: {e}", err=True)
+        ctx.exit(1)
+
+@populate.command("fetch-abs-data")
+@click.option('--dataflow-id', required=True, type=str, help="ID of the ABS dataflow (e.g., 'ABS_ANNUAL_ERP_ASGS2021').")
+@click.option('--output-file', '-o', type=click.Path(dir_okay=False, writable=True, resolve_path=True), required=True,
+              help="Path to save the fetched data (CSV format).")
+@click.option('--agency-id', default="ABS", show_default=True, type=str, help="Agency ID for the dataflow.")
+@click.option('--series-key', default="all", show_default=True, type=str,
+              help="Series key to filter dimensions (e.g., 'AUS.MALE.15-19'). Use 'all' for all series.")
+@click.option('--start-period', type=str, help="Start period for data (e.g., '2020', '2021-Q1', '2022-06').")
+@click.option('--end-period', type=str, help="End period for data.")
+@click.option('--updated-after', type=str, help="Filter for data updated after a date (YYYY-MM-DD).")
+@click.option('--first-n-observations', type=int, help="Return only the first N observations.")
+@click.option('--last-n-observations', type=int, help="Return only the last N observations.")
+@click.option('--dimension-at-observation', default="AllDimensions", show_default=True, type=str,
+              help="Specifies how dimensions are represented, 'AllDimensions' for flat CSV.")
+@click.option('--detail', default="dataonly", show_default=True, type=str,
+              help="Level of detail: 'dataonly', 'serieskeysonly', 'full'.")
+@click.option('--output-format', '-fmt', type=click.Choice(['csv', 'json'], case_sensitive=False),
+              default='csv', show_default=True, help="Desired output format (csv or json).")
+@click.pass_context
+def fetch_abs_data(ctx, dataflow_id, output_file, agency_id, series_key,
+                   start_period, end_period, updated_after,
+                   first_n_observations, last_n_observations,
+                   dimension_at_observation, detail, output_format):
+    """
+    Fetches data from a specified Australian Bureau of Statistics (ABS) dataflow.
+    """
+    config = ctx.obj['CONFIG']
+    logger.info(f"Executing 'fetch-abs-data' for dataflow '{dataflow_id}'. Output: {output_file}, Format: {output_format}")
+
+    abs_query_params = {}
+    if start_period: abs_query_params['startPeriod'] = start_period
+    if end_period: abs_query_params['endPeriod'] = end_period
+    if updated_after: abs_query_params['updatedAfter'] = updated_after
+    if first_n_observations is not None: abs_query_params['firstNObservations'] = first_n_observations
+    if last_n_observations is not None: abs_query_params['lastNObservations'] = last_n_observations
+    if dimension_at_observation: abs_query_params['dimensionAtObservation'] = dimension_at_observation
+    if detail: abs_query_params['detail'] = detail
+
+    # The 'format' and 'labels' params for CSV are handled by ABSApiClient.get_data based on output_format.
+
+    logger.debug(f"ABS query parameters: {abs_query_params if abs_query_params else 'None'}")
+
+    try:
+        abs_client = ABSApiClient(config=config)
+
+        click.echo(f"Fetching data from ABS dataflow '{dataflow_id}', series key '{series_key}'...")
+        df = abs_client.get_data(
+            dataflow_id=dataflow_id,
+            series_key=series_key,
+            agency_id=agency_id,
+            query_params=abs_query_params,
+            output_format=output_format
+        )
+
+        if not df.empty:
+            if output_format == 'csv':
+                df.to_csv(output_file, index=False)
+                click.secho(f"Successfully fetched {len(df)} rows and saved to '{output_file}' as CSV.", fg="green")
+            elif output_format == 'json':
+                # If get_data returns a DataFrame for JSON (e.g. from a simple list of records)
+                # For now, get_data for JSON might raise NotImplementedError or return a less structured DataFrame.
+                # This part assumes a DataFrame is returned; if raw JSON dict, adjust saving.
+                try:
+                    df.to_json(output_file, orient='records', indent=2)
+                    click.secho(f"Successfully fetched data and saved to '{output_file}' as JSON.", fg="green")
+                except AttributeError: # If df is not a DataFrame (e.g. raw dict from basic JSON parsing)
+                     with open(output_file, 'w') as f:
+                        json.dump(df, f, indent=2) # df is actually json_data here
+                     click.secho(f"Successfully fetched JSON data and saved to '{output_file}'.", fg="green")
+
+        else:
+            click.secho(f"No data returned from dataflow '{dataflow_id}' with the given parameters.", fg="yellow")
+
+    except ABSApiClientError as abs_e:
+        logger.error(f"ABS API Client error: {abs_e}", exc_info=True)
+        click.secho(f"Error fetching data from ABS: {abs_e}", fg="red", err=True)
+        ctx.exit(1)
+    except NotImplementedError as nie: # Specifically for JSON parsing not implemented
+        logger.error(f"Functionality not implemented: {nie}", exc_info=True)
+        click.secho(f"Error: {nie}. Consider using CSV format for now.", fg="red", err=True)
+        ctx.exit(1)
+    except Exception as e:
+        logger.error(f"An unexpected error occurred during 'fetch-abs-data': {e}", exc_info=True)
+        click.secho(f"Error: Could not fetch ABS data. Check logs for details.", fg="red", err=True)
         click.echo(f"Exception: {type(e).__name__}: {e}", err=True)
         ctx.exit(1)
 
@@ -260,9 +389,11 @@ def filter_data(ctx, input_csv_path, output_file, conditions):
               default='FAST_ML',
               help="Name of the SDV synthesizer model to use.",
               show_default=True)
-# TODO: Add --model-kwargs option (e.g., as JSON string) later if complex model params needed via CLI.
+@click.option('--model-kwargs', type=str, default=None,
+              help="JSON string of keyword arguments for the SDV model constructor (e.g., '{\"epochs\": 100}'). "
+                   "Ensure proper escaping if providing directly on the command line.")
 @click.pass_context
-def synthesize(ctx, input_path, output_file, num_rows, metadata_path, model_name):
+def synthesize(ctx, input_path, output_file, num_rows, metadata_path, model_name, model_kwargs):
     """
     Generates a synthetic dataset from real data using an SDV model.
     
@@ -303,10 +434,26 @@ def synthesize(ctx, input_path, output_file, num_rows, metadata_path, model_name
             click.echo("No metadata file provided. SDV will attempt to auto-detect metadata.")
 
         # Pass model_name to the synthesizer. model_kwargs could be added later.
+        parsed_model_kwargs = {}
+        if model_kwargs:
+            try:
+                parsed_model_kwargs = json.loads(model_kwargs)
+                if not isinstance(parsed_model_kwargs, dict):
+                    raise ValueError("--model-kwargs must be a JSON object/dictionary.")
+                logger.info(f"Using model_kwargs: {parsed_model_kwargs}")
+            except json.JSONDecodeError as e:
+                logger.error(f"Invalid JSON string for --model-kwargs: {model_kwargs}. Error: {e}", exc_info=True)
+                click.secho(f"Error: Invalid JSON format for --model-kwargs. Details: {e}", fg="red", err=True)
+                ctx.exit(1)
+            except ValueError as e: # Catch our custom error
+                logger.error(str(e), exc_info=True)
+                click.secho(f"Error: {e}", fg="red", err=True)
+                ctx.exit(1)
+
         synthesizer = PopulationSynthesizer(
             metadata_dict=metadata_dict, # Will be None if not loaded
-            model_name=model_name
-            # model_kwargs={} # Placeholder for future CLI option
+            model_name=model_name,
+            model_kwargs=parsed_model_kwargs
         )
 
         click.echo(f"Fitting SDV model ({model_name}) to the data... (This may take some time)")
@@ -540,45 +687,65 @@ def generate_seed(ctx, parameters, output_seed, num_rows):
               required=True,
               help="Path to save the combined data CSV file.",
               metavar='OUTPUT_CSV')
+@click.option('--add-source-column', type=str, default=None,
+              help="Optional. If provided, add a new column with this name, indicating the 0-based "
+                   "index of the input file for each row (e.g., 'source_id').")
 # Add other pd.concat options if needed, e.g., --join (outer, inner), --sort
 @click.pass_context
-def combine_datasets(ctx, input_file, output_file):
+def combine_datasets(ctx, input_file, output_file, add_source_column):
     """
     Combines multiple CSV datasets into a single CSV file by vertically concatenating them.
     
-    Each input file is loaded as a DataFrame and combined, preserving all columns and filling missing values with NaN where columns do not align. Files with no columns are skipped. The resulting combined dataset is saved to the specified output file.
+    Each input file is loaded as a DataFrame and combined. If --add-source-column is used,
+    a new column is added indicating the origin of each row based on the input file's order (0-indexed).
+    Missing values are filled with NaN where columns do not align. Files with no columns are skipped.
+    The resulting combined dataset is saved to the specified output file.
     """
-    logger.info(f"Executing 'combine-datasets'. Inputs: {input_file}, Output: {output_file}")
+    logger.info(f"Executing 'combine-datasets'. Inputs: {len(input_file)} files, Output: {output_file}, Source Column: {add_source_column if add_source_column else 'No'}")
 
-    if len(input_file) < 1: # Should be caught by required=True if it was for a single instance, but good for multiple
+    if len(input_file) < 1:
         click.secho("Error: At least one input file must be provided for combining.", fg="red", err=True)
         ctx.exit(1)
 
     try:
         dfs_to_combine = []
         click.echo(f"Loading {len(input_file)} dataset(s) for combination...")
-        for i,_file_path in enumerate(input_file):
+        for i, _file_path in enumerate(input_file):
             click.echo(f"  Loading file {i+1}: '{_file_path}'")
-            df = pd.read_csv(_file_path)
-            if df.empty and not (df.columns.empty and open(_file_path).read(1)): # Check if it's just empty rows vs truly empty/malformed
-                 logger.warning(f"Input file '{_file_path}' contains no data rows (it might only have headers or be malformed). It will be included as such if it has columns, or skipped if it has no columns.")
-                 if df.columns.empty : # if no columns, it's likely not a valid CSV for concat
-                     click.secho(f"Warning: Input file '{_file_path}' is empty or has no columns, skipping.", fg="yellow")
-                     continue # Skip this df
-            dfs_to_combine.append(df)
+            try:
+                df = pd.read_csv(_file_path)
+                if df.empty and df.columns.empty: # Truly empty or unparseable to get columns
+                    if open(_file_path).read(1): # File has content but pandas couldn't parse columns
+                        logger.warning(f"Input file '{_file_path}' might be malformed or not a CSV. Skipping.")
+                        click.secho(f"Warning: Skipping file '{_file_path}' as it might be malformed or not a CSV.", fg="yellow")
+                        continue
+                    else: # File is 0 bytes or just whitespace pandas ignores
+                        logger.warning(f"Input file '{_file_path}' is empty. Skipping.")
+                        click.secho(f"Warning: Skipping empty file '{_file_path}'.", fg="yellow")
+                        continue
+                elif df.empty and not df.columns.empty: # Has headers but no data rows
+                    logger.warning(f"Input file '{_file_path}' has headers but no data rows. It will be included in the combination (potentially affecting dtypes if it's the first).")
+                dfs_to_combine.append(df)
+            except pd.errors.EmptyDataError:
+                logger.warning(f"Input file '{_file_path}' is empty or contains no valid CSV data. Skipping.")
+                click.secho(f"Warning: Skipping empty or invalid CSV file '{_file_path}'.", fg="yellow")
+                continue
+            except Exception as e_read:
+                logger.error(f"Error reading input file '{_file_path}': {e_read}", exc_info=True)
+                click.secho(f"Error: Could not read file '{_file_path}'. Skipping. Details: {e_read}", fg="red", err=True)
+                continue
+
 
         if not dfs_to_combine:
-            click.secho("Error: No valid DataFrames to combine after loading input files.", fg="red", err=True)
+            click.secho("Error: No valid DataFrames to combine after attempting to load input files.", fg="red", err=True)
             ctx.exit(1)
 
         from .utils import combine_dataframes # Ensure it's imported
 
         click.echo(f"Combining {len(dfs_to_combine)} loaded dataset(s)...")
-        combined_df = combine_dataframes(dfs_to_combine) # Uses default ignore_index=True, sort=False
+        combined_df = combine_dataframes(dfs_to_combine, source_column_name=add_source_column)
 
         if combined_df.empty and any(not df.empty for df in dfs_to_combine):
-            # This case should ideally not happen if combine_dataframes works as expected
-            # unless all inputs were empty DFs with columns.
             click.secho("Warning: Combined DataFrame is empty, though some input files may have had data.", fg="yellow")
 
         combined_df.to_csv(output_file, index=False)
@@ -587,6 +754,179 @@ def combine_datasets(ctx, input_file, output_file):
     except Exception as e:
         logger.error(f"An unexpected error occurred during 'combine-datasets': {e}", exc_info=True)
         click.secho(f"Error: Could not combine datasets. Check logs for details.", fg="red", err=True)
+        click.echo(f"Exception: {type(e).__name__}: {e}", err=True)
+        ctx.exit(1)
+
+@populate.command("enhance-attributes")
+@click.option('--input-pop',
+              type=click.Path(exists=True, dir_okay=False, readable=True),
+              required=True,
+              metavar='INPUT_CSV_PATH',
+              help="Path to the base input population CSV file (e.g., output from IPF).")
+@click.option('--config', '-cfg',
+              type=click.Path(exists=True, dir_okay=False, readable=True),
+              required=True,
+              metavar='SDV_ENHANCE_CONFIG_YAML',
+              help="Path to the YAML configuration file defining SDV model settings, "
+                   "base columns for fitting, and attributes to synthesize.")
+@click.option('--output-pop', '-o',
+              type=click.Path(dir_okay=False, writable=True, resolve_path=True),
+              required=True,
+              metavar='OUTPUT_CSV_PATH',
+              help="Path to save the output CSV file with enhanced attributes.")
+@click.pass_context
+def enhance_attributes(ctx, input_pop, config, output_pop):
+    """
+    Enhances an existing population dataset by synthesizing additional attributes or
+    re-synthesizing existing ones using SDV models.
+
+    This command takes a base population CSV (e.g., from IPF), and a YAML
+    configuration file that specifies:
+    1. Which columns from the base population to use for fitting an SDV model.
+    2. Which columns to synthesize (these can be new columns or existing ones to be overwritten).
+    3. SDV model settings (model name and keyword arguments).
+
+    The output is a new CSV file containing the original population with the
+    newly synthesized/enhanced attributes.
+    """
+    logger.info(f"Executing 'enhance-attributes'. Input population: {input_pop}, Config: {config}, Output: {output_pop}")
+
+    try:
+        click.echo(f"Loading base population from '{input_pop}'...")
+        base_pop_df = pd.read_csv(input_pop)
+        if base_pop_df.empty:
+            click.secho(f"Error: Input population file '{input_pop}' is empty.", fg="red", err=True)
+            ctx.exit(1)
+        click.echo(f"Loaded {len(base_pop_df)} records from base population.")
+
+        click.echo(f"Initializing AttributeEnhancer with config '{config}'...")
+        enhancer = AttributeEnhancer(base_pop_df=base_pop_df, config_path=config)
+
+        click.echo("Starting attribute enhancement process... (This may take some time for complex SDV models)")
+        enhanced_df = enhancer.enhance()
+        click.secho("Attribute enhancement process complete.", fg="green")
+
+        enhanced_df.to_csv(output_pop, index=False)
+        click.secho(f"Enhanced population data saved to '{output_pop}'.", fg="green")
+
+    except FileNotFoundError as e: # Should be caught by click.Path for input_pop/config
+        logger.error(f"File not found: {e.filename}", exc_info=True)
+        click.secho(f"Error: File not found - {e.filename}", fg="red", err=True)
+        ctx.exit(1)
+    except pd.errors.EmptyDataError as e:
+        logger.error(f"Input population file '{input_pop}' is empty or unreadable: {e}", exc_info=True)
+        click.secho(f"Error: Input population file '{input_pop}' is empty or contains no valid CSV data.", fg="red", err=True)
+        ctx.exit(1)
+    except AttributeEnhancerError as ae_err:
+        logger.error(f"AttributeEnhancerError: {ae_err}", exc_info=True)
+        click.secho(f"Error during attribute enhancement: {ae_err}", fg="red", err=True)
+        ctx.exit(1)
+    except Exception as e:
+        logger.error(f"An unexpected error occurred during 'enhance-attributes': {e}", exc_info=True)
+        click.secho(f"Error: Could not enhance attributes. Check logs for details.", fg="red", err=True)
+        click.echo(f"Exception: {type(e).__name__}: {e}", err=True)
+        ctx.exit(1)
+
+@populate.command("evaluate")
+@click.option('--real-data',
+              type=click.Path(exists=True, dir_okay=False, readable=True),
+              required=True, metavar='REAL_DATA_CSV',
+              help="Path to the CSV file containing the real (ground truth) data.")
+@click.option('--synthetic-data',
+              type=click.Path(exists=True, dir_okay=False, readable=True),
+              required=True, metavar='SYNTHETIC_DATA_CSV',
+              help="Path to the CSV file containing the synthetic data to be evaluated.")
+@click.option('--metadata', '-m',
+              type=click.Path(exists=True, dir_okay=False, readable=True),
+              default=None, metavar='SDV_METADATA_JSON',
+              help="Optional path to an SDV metadata JSON file corresponding to the real data. "
+                   "If not provided, metadata will be auto-detected.")
+@click.option('--cohort-definitions', '-cd',
+              type=click.Path(exists=True, dir_okay=False, readable=True),
+              default=None, metavar='COHORT_DEF_JSON',
+              help="Optional path to a JSON file defining cohorts for targeted evaluation. "
+                   "Format: a dictionary where keys are cohort names and values are filter condition dicts.")
+@click.option('--report-html', '-rh',
+              type=click.Path(dir_okay=False, writable=True, resolve_path=True),
+              default=None, metavar='HTML_REPORT_PATH',
+              help="Optional path to save the detailed evaluation report as an HTML file.")
+@click.option('--output-json-metrics', '-ojm',
+              type=click.Path(dir_okay=False, writable=True, resolve_path=True),
+              default=None, metavar='JSON_METRICS_PATH',
+              help="Optional path to save all computed evaluation metrics as a JSON file.")
+@click.pass_context
+def evaluate(ctx, real_data, synthetic_data, metadata, cohort_definitions,
+             report_html, output_json_metrics):
+    """
+    Evaluates the quality of synthetic data against real data using SDV metrics.
+
+    Compares a synthetic dataset to a real dataset, optionally using provided SDV
+    metadata. It can generate an HTML report with detailed metrics and visualizations,
+    save raw metrics to a JSON file, and perform cohort-specific evaluations if
+    cohort definitions are provided. If no output file paths are specified, a summary
+    of key overall scores is printed to the console.
+    """
+    logger.info(f"Executing 'evaluate'. Real data: {real_data}, Synthetic data: {synthetic_data}")
+    if metadata: logger.info(f"Using metadata file: {metadata}")
+    if cohort_definitions: logger.info(f"Using cohort definitions file: {cohort_definitions}")
+    if report_html: logger.info(f"HTML report will be saved to: {report_html}")
+    if output_json_metrics: logger.info(f"JSON metrics will be saved to: {output_json_metrics}")
+
+    try:
+        click.echo("Loading real data...")
+        real_df = pd.read_csv(real_data)
+        if real_df.empty:
+            click.secho(f"Error: Real data file '{real_data}' is empty.", fg="red", err=True)
+            ctx.exit(1)
+
+        click.echo("Loading synthetic data...")
+        synthetic_df = pd.read_csv(synthetic_data)
+        if synthetic_df.empty:
+            click.secho(f"Error: Synthetic data file '{synthetic_data}' is empty.", fg="red", err=True)
+            ctx.exit(1)
+
+        click.echo("Starting data evaluation process...")
+        summary_metrics = generate_evaluation_report(
+            real_df=real_df,
+            synthetic_df=synthetic_df,
+            sdv_metadata_path=metadata, # Pass path, evaluation module handles loading
+            cohort_definitions_path=cohort_definitions, # Pass path
+            report_html_path=report_html,
+            output_json_metrics_path=output_json_metrics
+        )
+
+        if not report_html and not output_json_metrics:
+            click.echo("\n--- Evaluation Summary ---")
+            if summary_metrics.get("overall_quality_score") is not None:
+                click.echo(f"Overall SDV Quality Score: {summary_metrics['overall_quality_score']:.4f}")
+            else:
+                click.echo("Overall SDV Quality Score: Not available (check logs for details).")
+
+            if "cohorts_evaluated_count" in summary_metrics:
+                click.echo(f"Cohorts Evaluated: {summary_metrics['cohorts_evaluated_count']}")
+            if "cohorts_skipped_count" in summary_metrics and summary_metrics['cohorts_skipped_count'] > 0:
+                click.echo(f"Cohorts Skipped (due to empty data): {summary_metrics['cohorts_skipped_count']}")
+            if "cohorts_error_count" in summary_metrics and summary_metrics['cohorts_error_count'] > 0:
+                click.echo(f"Cohorts with Evaluation Errors: {summary_metrics['cohorts_error_count']}")
+            click.echo("\nFor detailed metrics, use --report-html and/or --output-json-metrics options.")
+
+        click.secho("Evaluation process finished successfully.", fg="green")
+
+    except FileNotFoundError as e: # Should be caught by click.Path for main data/config files
+        logger.error(f"File not found: {e.filename}", exc_info=True)
+        click.secho(f"Error: File not found - {e.filename}", fg="red", err=True)
+        ctx.exit(1)
+    except pd.errors.EmptyDataError as e: # If files become empty after initial check by Click
+        logger.error(f"One of the data files is empty or unreadable: {e}", exc_info=True)
+        click.secho(f"Error: A data file is empty or contains no valid CSV data. Details: {e}", fg="red", err=True)
+        ctx.exit(1)
+    except EvaluationError as eval_err:
+        logger.error(f"EvaluationError: {eval_err}", exc_info=True)
+        click.secho(f"Error during evaluation: {eval_err}", fg="red", err=True)
+        ctx.exit(1)
+    except Exception as e:
+        logger.error(f"An unexpected error occurred during 'evaluate': {e}", exc_info=True)
+        click.secho(f"Error: Could not complete evaluation. Check logs for details.", fg="red", err=True)
         click.echo(f"Exception: {type(e).__name__}: {e}", err=True)
         ctx.exit(1)
 

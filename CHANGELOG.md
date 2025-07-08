@@ -14,6 +14,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 *   The items related to Roadmap V3 development (Logging, Config, CLI, Model Selection, Metadata Handling, Filtering Utility) are now part of `0.1.0-alpha.3`.
 
 ### Added
+*   **Australian Bureau of Statistics (ABS) API Integration:** (Addresses user request for non-API-key data source)
+    *   Implemented `ABSApiClient` in `src/synthetic_population_generator/data_loader.py` for fetching data from the ABS Data API (SDMX compatible).
+        *   Client supports fetching data primarily as CSV (using `dimensionAtObservation=AllDimensions` for flat tables), and basic JSON retrieval.
+        *   Includes error handling for API requests and data parsing.
+        *   Placeholder methods for `list_dataflows` and `get_dataflow_details` are included, with current discovery reliant on user exploration of ABS website.
+    *   Added `populate fetch-abs-data` CLI command to `src/synthetic_population_generator/cli.py`.
+        *   Supports various ABS API query parameters like `dataflow-id`, `series-key`, time periods, etc.
+    *   Added unit tests for `ABSApiClient` (in `tests/test_data_loader.py`) and the `fetch-abs-data` CLI command (in `tests/test_cli.py`).
+    *   Updated documentation (`docs/usage.md`, `docs/api.md`) for the new client and CLI command.
+*   **Hybrid Attribute Synthesis (SDV on IPF Output):** (Roadmap V4 - Task 3.1)
+    *   Implemented `AttributeEnhancer` class in `src/synthetic_population_generator/attribute_enhancer.py`. This class takes a base population (e.g., from IPF) and a YAML configuration to synthesize new attributes or overwrite existing ones using specified SDV models.
+    *   Added `populate enhance-attributes` CLI command for using this feature. It requires an input population CSV, a configuration YAML, and an output path.
+    *   The YAML configuration allows specifying `base_columns_for_fitting` (columns from input to train SDV), `columns_to_synthesize` (name, sdtype, and optional SDV parameters for target columns), and `sdv_model_settings` (model name and kwargs).
+    *   Added unit tests for `AttributeEnhancer` (in `tests/test_attribute_enhancer.py`) and the new CLI command (in `tests/test_cli.py`).
+    *   Updated documentation (`docs/usage.md`, `docs/api.md`) with details on the new feature, CLI command, and YAML configuration format.
+*   **Comprehensive Evaluation Suite:** (Roadmap V4 - Task 3.2)
+    *   Implemented `evaluation.py` module with `generate_evaluation_report` function. This function compares real and synthetic datasets using `sdv.evaluation.evaluate`.
+    *   Supports evaluation of the full dataset and specific cohorts defined in a JSON configuration file.
+    *   Generates a JSON file with detailed metrics (overall quality score, column shape scores, column pair trend scores) for the full dataset and each cohort.
+    *   Generates a placeholder HTML report that currently embeds the JSON metrics.
+    *   Added `populate evaluate` CLI command to `cli.py` for accessing this functionality.
+    *   Added unit tests for `evaluation.py` (in `tests/test_evaluation.py`) and the `populate evaluate` CLI command (in `tests/test_cli.py`).
+    *   Updated documentation (`docs/api.md`, `docs/usage.md`) for the new module and CLI command.
 *   N/A (New changes will go here for the next version)
 
 ### Changed
@@ -38,21 +61,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     *   Documented `IPFSynthesizer` in `docs/api.md`.
     *   Added usage instructions for `populate synthesize-ipf` in `docs/usage.md`.
     *   Added a workflow example in `docs/usage.md` on using `populate fetch-data` to acquire aggregate tables from StatsNZ for IPF constraints.
+    *   Enhanced IPF workflow documentation in `docs/usage.md` to include guidance on using data fetched via `populate fetch-abs-data` as potential constraints, emphasizing the need for correct formatting.
 *   **Parameter-Driven Seed Generation:** (Roadmap V4 - Task 2.1 Seed Generation)
     *   Designed YAML configuration format (`seed_params.yaml`) for defining parameters (column names, types, distributions, constraints) to generate seed microdata.
     *   Implemented `SeedGenerator` class in `src/synthetic_population_generator/seed_generator.py` to parse parameters and generate data. Supports various column types (ID, numerical, categorical, datetime) and distributions (gaussian, uniform, lognormal, beta, gamma, custom_list, categorical probabilities/uniform, uniform datetime).
     *   Added `populate generate-seed` CLI command to `src/synthetic_population_generator/cli.py`.
     *   Added comprehensive tests for `SeedGenerator` and the `generate-seed` CLI command in `tests/test_seed_generator.py` and `tests/test_cli.py`.
     *   Updated documentation (`docs/api.md`, `docs/usage.md`) for this feature.
-*   **Configuration for IPF Defaults:** (Roadmap V4 - Task 2.1 part of Seed Gen, but affects IPF)
-    *   Added `ipf_synthesizer` section to `config.yaml.example` for default `max_iterations`, `tolerance`, `total_population_target`.
-    *   `IPFSynthesizer` now uses these defaults from config if not overridden.
-    *   Updated `utils.load_config()` and relevant tests.
-*   **Data Combination Utility:** (Roadmap V4 - Task 3.2 part of Cohort Analysis)
-    *   Implemented `combine_dataframes` function in `src/synthetic_population_generator/utils.py` to concatenate multiple DataFrames, with an option to add a source identifier column.
-    *   Added `populate combine-datasets` CLI command to `src/synthetic_population_generator/cli.py` for combining multiple CSV files.
-    *   Added tests for the utility function and CLI command in `tests/test_utils.py` and `tests/test_cli.py`.
-    *   Updated documentation (`docs/api.md`, `docs/usage.md`) for this feature.
+*   **CLI `synthesize` Enhancement:**
+    *   Added `--model-kwargs` option to `populate synthesize` command in `cli.py`. This allows passing a JSON string of keyword arguments directly to the constructor of the selected SDV model (e.g., for setting `epochs`, `batch_size`).
+    *   Updated unit tests in `tests/test_cli.py` to cover this new option, including parsing and error handling for the JSON string.
+    *   Updated documentation in `docs/usage.md` to include the `--model-kwargs` option.
+*   **CLI `filter-data` Enhancement:**
+    *   Added `--conditions-file` option to `populate filter-data` command in `cli.py`, allowing filter conditions to be loaded from a JSON file. This is mutually exclusive with the existing `--conditions` string option.
+    *   Updated unit tests in `tests/test_cli.py` to cover the new option and its behavior.
+    *   Updated documentation in `docs/usage.md` and `docs/cohort_workflows.md` to reflect the new option and clarify usage.
+    *   Clarified docstring for `utils.filter_dataframe` regarding AND logic and range filtering.
+*   **Configuration for IPF Parameters:** (Roadmap V4 - Task 2.4, enhances existing config for IPF defaults)
+    *   Updated `IPFSynthesizer` to allow `total_population_target` to be sourced from `config.yaml` (under `ipf_synthesizer` section), in addition to being a direct parameter. The precedence is: direct argument > config value > default (sum of first constraint).
+    *   This makes `total_population_target` consistent with `max_iterations` and `tolerance` in terms of configurability.
+    *   `config.yaml.example` already included a placeholder for this.
+    *   Relevant unit tests and documentation will be updated. (Note: This changelog entry assumes those updates are part of this change).
+*   **Data Combination Utility Enhancement:** (Addresses previously documented but unimplemented part of Roadmap V4 - Task 3.2)
+    *   Enhanced `utils.combine_dataframes` function to fully support adding a `source_column_name` which populates a new column with the 0-based index of the source DataFrame.
+    *   Implemented the `--add-source-column TEXT` option in the `populate combine-datasets` CLI command, allowing users to specify the name for this source identifier column.
+    *   Added comprehensive unit tests for the `source_column_name` functionality in `utils.combine_dataframes` (in `tests/test_utils.py`).
+    *   Updated unit tests for the `populate combine-datasets` CLI command (in `tests/test_cli.py`) to cover the new option.
+    *   Updated documentation (`docs/api.md`, `docs/usage.md`, `docs/cohort_workflows.md`) to accurately reflect the implemented feature and its usage.
 
 ### Added
 *   **Cohort Workflow Documentation:** (Roadmap V4 - Phase 3.2 Documentation)

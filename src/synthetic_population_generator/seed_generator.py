@@ -7,126 +7,209 @@ from uuid import uuid4
 logger = logging.getLogger(__name__)
 
 class SeedGenerator:
-    def __init__(self, params_config: dict):
+    def __init__(self, raw_yaml_config: dict):
         """
-        Initialize a SeedGenerator instance with a parameter configuration dictionary.
-        
-        Validates that the configuration includes a positive integer 'num_rows' and a list of column definitions under 'columns'.
-        Raises a TypeError or ValueError if the configuration is invalid.
-        """
-        if not isinstance(params_config, dict):
-            raise TypeError("params_config must be a dictionary.")
-        if 'columns' not in params_config or not isinstance(params_config['columns'], list):
-            raise ValueError("params_config must contain a 'columns' list.")
-        if 'num_rows' not in params_config or not isinstance(params_config['num_rows'], int) or params_config['num_rows'] <= 0:
-            raise ValueError("params_config must contain a positive integer 'num_rows'.")
+        Initialize a SeedGenerator instance with a raw parameter configuration dictionary (from YAML).
+        It transforms this configuration into an internal format usable by generate_seed_data.
 
-        self.params_config = params_config
-        self.num_rows = params_config['num_rows']
-        logger.info(f"SeedGenerator initialized for {self.num_rows} rows.")
+        Args:
+            raw_yaml_config (dict): The configuration dictionary loaded directly from the parameters YAML file.
+                                    Expected to have 'columns' list and optionally 'num_rows'.
+        """
+        if not isinstance(raw_yaml_config, dict):
+            raise TypeError("raw_yaml_config must be a dictionary.")
+        if 'columns' not in raw_yaml_config or not isinstance(raw_yaml_config['columns'], list):
+            raise ValueError("raw_yaml_config must contain a 'columns' list.")
+
+        self.default_num_rows = raw_yaml_config.get('num_rows', 100)  # Default to 100 if not in YAML
+        if not (isinstance(self.default_num_rows, int) and self.default_num_rows > 0):
+            logger.warning(f"Invalid 'num_rows' in YAML ({self.default_num_rows}), defaulting to 100.")
+            self.default_num_rows = 100
+
+        self.dataset_name = raw_yaml_config.get('dataset_name', 'synthetic_seed')
+        self.description = raw_yaml_config.get('description', 'No description provided.')
+
+        self.processed_columns_config = self._transform_yaml_columns_config(raw_yaml_config['columns'])
+        logger.info(f"SeedGenerator initialized for dataset '{self.dataset_name}'. Default num_rows from config: {self.default_num_rows}.")
+        logger.debug(f"Dataset description: {self.description}")
+
+
+    def _transform_yaml_columns_config(self, yaml_columns_list: list) -> list:
+        """
+        Transforms the 'columns' list from the YAML structure to the internal configuration format
+        expected by `generate_seed_data`.
+        """
+        processed_columns = []
+        for col_yaml in yaml_columns_list:
+            name = col_yaml.get('name')
+            sdtype = col_yaml.get('sdtype')
+            # YAML parameters are nested under 'parameters' key
+            params_yaml = col_yaml.get('parameters', {})
+
+            if not name or not sdtype:
+                logger.warning(f"Skipping column due to missing name/sdtype: {col_yaml}")
+                continue
+
+            # This will be the configuration dictionary for a single column for generate_seed_data
+            col_config_internal = {'name': name, 'sdtype': sdtype}
+
+            if sdtype == 'id':
+                col_config_internal['id_details'] = {
+                    'type': params_yaml.get('id_type', 'integer_sequential'),
+                    'start_value': params_yaml.get('start_value', 1)
+                }
+            elif sdtype == 'numerical':
+                # Infer distribution type if not explicitly given but min/max are
+                dist_type = params_yaml.get('distribution', 'uniform' if ('min' in params_yaml and 'max' in params_yaml) else 'gaussian')
+
+                dist_params_internal = {'type': dist_type}
+                if 'min' in params_yaml: dist_params_internal['low'] = params_yaml['min'] # numpy uniform uses low/high
+                if 'max' in params_yaml: dist_params_internal['high'] = params_yaml['max']
+                if 'mean' in params_yaml: dist_params_internal['mean'] = params_yaml['mean']
+                if 'std' in params_yaml: dist_params_internal['std'] = params_yaml['std']
+                # TODO: Could add support for other distributions if params_yaml specifies them explicitly
+
+                col_config_internal['distribution'] = dist_params_internal
+                # Constraints are used for clamping after generation if needed, or can guide generation
+                col_config_internal['constraints'] = {'min': params_yaml.get('min'), 'max': params_yaml.get('max')}
+                col_config_internal['computer_representation'] = params_yaml.get('subtype', 'Float') # 'integer' or 'float'
+
+            elif sdtype == 'categorical':
+                cat_dist_type = 'categorical_uniform'
+                if 'probabilities' in params_yaml and params_yaml.get('probabilities'):
+                    cat_dist_type = 'categorical_probabilities'
+
+                col_config_internal['distribution'] = {
+                    'type': cat_dist_type,
+                    'categories': params_yaml.get('categories', []),
+                    'probabilities': params_yaml.get('probabilities') # Pass along, generate_seed_data will validate
+                }
+            elif sdtype == 'datetime':
+                col_config_internal['datetime_details'] = {'format': params_yaml.get('format')} # For SDV metadata
+                col_config_internal['distribution'] = {
+                    # Default to uniform if not specified
+                    'type': params_yaml.get('distribution', 'uniform_datetime'),
+                    'start_date': params_yaml.get('start'), # Map 'start' from YAML to 'start_date'
+                    'end_date': params_yaml.get('end')      # Map 'end' from YAML to 'end_date'
+                }
+            else:
+                logger.warning(f"SDType '{sdtype}' for column '{name}' has no specific parameter transformation. Will be handled by default in generation.")
+                # Allow it to pass through, generation logic will handle unknown sdtypes
+
+            processed_columns.append(col_config_internal)
+        return processed_columns
 
     def _generate_sdv_metadata(self) -> SingleTableMetadata:
         """
-        Create an SDV SingleTableMetadata object from the column definitions in the parameter configuration.
-        
-        Returns:
-            SingleTableMetadata: Metadata object describing the table schema for SDV, including column types, PII flags, and optional representations.
+        Create an SDV SingleTableMetadata object from the *processed* column definitions.
         """
         metadata = SingleTableMetadata()
-        logger.debug("Generating SDV metadata from parameters...")
-        for col_params in self.params_config.get('columns', []):
-            name = col_params.get('name')
-            sdtype = col_params.get('sdtype')
-            if not name or not sdtype:
-                logger.warning(f"Skipping column definition due to missing 'name' or 'sdtype': {col_params}")
-                continue
+        logger.debug("Generating SDV metadata from processed parameters...")
+        # Uses self.processed_columns_config which is already transformed
+        for col_config in self.processed_columns_config:
+            name = col_config.get('name')
+            sdtype = col_config.get('sdtype')
+            # No 'parameters' sub-dict here, structure is already flat for these keys
 
-            pii = (sdtype == 'id') # IDs are often PII by default in SDV context
-            computer_representation = col_params.get('computer_representation')
-            datetime_format = col_params.get('datetime_details', {}).get('format') if sdtype == 'datetime' else None
+            pii = (sdtype == 'id')
+            computer_representation = col_config.get('computer_representation')
+            # Datetime format is now directly in datetime_details after transformation
+            datetime_format = col_config.get('datetime_details', {}).get('format') if sdtype == 'datetime' else None
 
             metadata.add_column(
                 column_name=name,
                 sdtype=sdtype,
-                PII=pii, # Example, might need more nuance
+                PII=pii,
                 computer_representation=computer_representation,
                 datetime_format=datetime_format
             )
-            logger.debug(f"Added column to metadata: {name} (sdtype: {sdtype})")
-        # TODO: Add primary key detection/setting if specified in params_config
+            logger.debug(f"Added column to SDV metadata: {name} (sdtype: {sdtype})")
+
+        # TODO: Add primary key detection/setting if specified in raw_yaml_config or processed_config
+        # Example: if 'primary_key' in self.raw_yaml_config: metadata.set_primary_key(...)
         return metadata
 
-    def generate_seed_data(self, num_rows: int = None) -> pd.DataFrame:
+    def generate_seed_data(self, num_rows: int) -> pd.DataFrame:
         """
-        Generate a synthetic seed dataset as a Pandas DataFrame according to the parameter configuration.
+        Generate a synthetic seed dataset as a Pandas DataFrame according to the processed parameter configuration.
         
-        Each column is generated independently based on its specified type and distribution, supporting IDs (sequential or UUID), numerical (Gaussian, uniform, lognormal), categorical (uniform or probability-weighted), and datetime (uniform between dates) columns. The number of rows can be overridden.
+        Each column is generated independently based on its specified type and distribution.
         
         Parameters:
-            num_rows (int, optional): Number of rows to generate. If not provided, uses the value from the initial configuration.
+            num_rows (int): Number of rows to generate. This is a required argument.
         
         Returns:
             pd.DataFrame: DataFrame containing the generated synthetic seed data.
         
         Raises:
-            ValueError: If the configuration for a column is invalid or a specified distribution type is unsupported.
+            ValueError: If num_rows is not positive, or if the configuration for a column is invalid
+                        or a specified distribution type is unsupported.
         """
-        target_num_rows = num_rows if num_rows is not None and num_rows > 0 else self.num_rows
-        if target_num_rows <= 0:
-            raise ValueError("Number of rows to generate must be positive.")
+        if not isinstance(num_rows, int) or num_rows <= 0:
+            raise ValueError("Number of rows to generate must be a positive integer.")
 
-        logger.info(f"Generating {target_num_rows} rows of seed data...")
+        logger.info(f"Generating {num_rows} rows of seed data for dataset '{self.dataset_name}'...")
         generated_columns = {}
 
-        for col_idx, col_params in enumerate(self.params_config.get('columns', [])):
-            name = col_params.get('name')
-            sdtype = col_params.get('sdtype')
-            dist_config = col_params.get('distribution', {})
+        # Iterates over the already transformed column configurations
+        for col_config in self.processed_columns_config:
+            name = col_config.get('name')
+            sdtype = col_config.get('sdtype')
+            # These are now directly available from col_config after transformation
+            dist_config = col_config.get('distribution', {})
             dist_type = dist_config.get('type')
-            constraints = col_params.get('constraints', {})
+            constraints = col_config.get('constraints', {})
+            id_details = col_config.get('id_details', {})
+            dt_details = col_config.get('datetime_details', {}) # Transformed from YAML parameters.format
             col_data = None
 
-            logger.debug(f"Generating column '{name}' (type: {sdtype}, dist: {dist_type})")
+            logger.debug(f"Generating column '{name}' (type: {sdtype}, internal dist_config: {dist_config})")
 
             if sdtype == 'id':
-                id_details = col_params.get('id_details', {})
-                id_type = id_details.get('type', 'integer_sequential')
+                id_type_val = id_details.get('type', 'integer_sequential')
                 start_value = id_details.get('start_value', 1)
-                if id_type == 'integer_sequential':
-                    col_data = np.arange(start_value, start_value + target_num_rows)
-                elif id_type == 'uuid':
-                    col_data = [str(uuid4()) for _ in range(target_num_rows)]
+                if id_type_val == 'integer_sequential':
+                    col_data = np.arange(start_value, start_value + num_rows)
+                elif id_type_val == 'uuid':
+                    col_data = [str(uuid4()) for _ in range(num_rows)]
                 else:
-                    raise ValueError(f"Unsupported id_type '{id_type}' for column '{name}'.")
+                    raise ValueError(f"Unsupported id_type '{id_type_val}' for column '{name}'.")
 
             elif sdtype == 'numerical':
                 if dist_type == 'gaussian':
                     mean = dist_config.get('mean', 0)
                     std = dist_config.get('std', 1)
-                    col_data = np.random.normal(mean, std, target_num_rows)
+                    col_data = np.random.normal(mean, std, num_rows)
                 elif dist_type == 'uniform':
-                    low = dist_config.get('low', 0)
+                    low = dist_config.get('low', 0) # Expects 'low' and 'high' after transformation
                     high = dist_config.get('high', 1)
-                    col_data = np.random.uniform(low, high, target_num_rows)
+                    col_data = np.random.uniform(low, high, num_rows)
                 elif dist_type == 'lognormal':
-                    # mean and std for lognormal in numpy are of the underlying normal dist
                     log_mean = dist_config.get('mean', 0)
                     log_std = dist_config.get('std', 1)
-                    col_data = np.random.lognormal(log_mean, log_std, target_num_rows)
-                # TODO: Add beta, gamma, custom_list for numerical
+                    col_data = np.random.lognormal(log_mean, log_std, num_rows)
                 else:
-                    raise ValueError(f"Unsupported numerical distribution type '{dist_type}' for column '{name}'.")
+                    # Fallback for numerical if dist_type is unknown but min/max might be in constraints
+                    min_val = constraints.get('min')
+                    max_val = constraints.get('max')
+                    if min_val is not None and max_val is not None:
+                        logger.warning(f"Unsupported numerical distribution type '{dist_type}' for column '{name}'. Defaulting to uniform between min/max constraints if available.")
+                        col_data = np.random.uniform(min_val, max_val, num_rows)
+                    else:
+                        raise ValueError(f"Unsupported numerical distribution type '{dist_type}' for column '{name}' and no min/max constraints for fallback.")
 
-                # Apply min/max constraints
-                if 'min' in constraints:
+
+                # Apply min/max constraints (clamping)
+                if constraints.get('min') is not None:
                     col_data = np.maximum(col_data, constraints['min'])
-                if 'max' in constraints:
+                if constraints.get('max') is not None:
                     col_data = np.minimum(col_data, constraints['max'])
 
-                # Handle computer representation (e.g., Int64)
-                rep = col_params.get('computer_representation', 'Float') # Default to float for numerical
-                if rep.lower() == 'int64' or rep.lower() == 'integer':
+                rep = col_config.get('computer_representation', 'Float')
+                if rep.lower() == 'integer' or rep.lower() == 'int64': # Match YAML 'integer'
                     col_data = np.round(col_data).astype(np.int64)
+                elif rep.lower() == 'float': # Match YAML 'float'
+                     col_data = col_data.astype(np.float64)
 
 
             elif sdtype == 'categorical':
@@ -140,18 +223,16 @@ class SeedGenerator:
                         raise ValueError(f"Invalid 'probabilities' for column '{name}'. Must match categories length.")
                     if not np.isclose(sum(probabilities), 1.0):
                          raise ValueError(f"Probabilities for column '{name}' do not sum to 1.")
-                    col_data = np.random.choice(categories, target_num_rows, p=probabilities)
+                    col_data = np.random.choice(categories, num_rows, p=probabilities)
                 elif dist_type == 'categorical_uniform':
-                    col_data = np.random.choice(categories, target_num_rows) # Uniform by default
-                # TODO: Add custom_list for categorical (similar to numerical but with categories)
+                    col_data = np.random.choice(categories, num_rows)
                 else:
                     raise ValueError(f"Unsupported categorical distribution type '{dist_type}' for column '{name}'.")
 
             elif sdtype == 'datetime':
-                dt_details = col_params.get('datetime_details', {})
-                dt_format = dt_details.get('format') # For potential string conversion later, not direct generation here
-
+                # dt_format from dt_details is for metadata, generation uses start/end_date
                 if dist_type == 'uniform_datetime':
+                    # These come from the transformed config: distribution.start_date and distribution.end_date
                     start_date_str = dist_config.get('start_date')
                     end_date_str = dist_config.get('end_date')
                     if not start_date_str or not end_date_str:
@@ -165,20 +246,19 @@ class SeedGenerator:
                     if start_date >= end_date:
                         raise ValueError(f"start_date must be before end_date for column '{name}'.")
 
-                    time_diff = (end_date - start_date).total_seconds()
-                    random_seconds = np.random.uniform(0, time_diff, target_num_rows)
-                    col_data = start_date + pd.to_timedelta(random_seconds, unit='s')
+                    time_diff_ns = (end_date - start_date).value # Get nanoseconds
+                    random_ns_offsets = np.random.uniform(0, time_diff_ns, num_rows)
+                    col_data = start_date + pd.to_timedelta(random_ns_offsets, unit='ns')
                 else:
                     raise ValueError(f"Unsupported datetime distribution type '{dist_type}' for column '{name}'.")
-
             else:
-                logger.warning(f"SDType '{sdtype}' for column '{name}' not directly supported for data generation in this basic version. Column will be empty or filled with NaNs if not ID.")
-                col_data = [np.nan] * target_num_rows # Fallback for unsupported sdtypes
+                logger.warning(f"SDType '{sdtype}' for column '{name}' not directly supported for data generation. Column will be filled with NaNs.")
+                col_data = pd.Series([np.nan] * num_rows) # Use pd.Series to handle NaNs correctly
 
             generated_columns[name] = col_data
 
         df = pd.DataFrame(generated_columns)
-        logger.info(f"Seed data generation complete. DataFrame shape: {df.shape}")
+        logger.info(f"Seed data generation complete for dataset '{self.dataset_name}'. DataFrame shape: {df.shape}")
         return df
 
 ```

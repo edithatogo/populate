@@ -116,6 +116,11 @@ This roadmap reflects a strategic pivot to prioritize Iterative Proportional Fit
     *   **Deliverable:** Package available on PyPI.
 *   **4.3. Contribution Guidelines (`CONTRIBUTING.md`):**
     *   **Task:** Create `CONTRIBUTING.md`.
+*   **4.3. Research and Design Data Access Abstraction Layer (New - from User Feedback):**
+    *   **Task:** Investigate and design an abstraction layer or a standardized data transformation strategy to enable consistent access to similar types of data (e.g., population estimates, regional indicators) from disparate national statistics APIs (e.g., StatsNZ, ABS).
+    *   **Task:** Consider common data structures, query patterns, and potential mapping/adapter implementations.
+    *   **Task:** Document findings and proposed design in `docs/research/data_access_abstraction.md`.
+    *   **Deliverable:** A research document outlining design options for a data access abstraction layer.
 *   **4.4. Final Code Review, Refinement & Test Coverage Push:**
     *   **Task:** Address any remaining TODOs, refactor for clarity/performance. Ensure high test coverage.
     *   **Deliverable:** Polished, well-tested codebase.
@@ -132,6 +137,7 @@ This roadmap reflects a strategic pivot to prioritize Iterative Proportional Fit
 *   Direct parsing of StatsNZ OData `$metadata` to assist collection/field discovery (complex).
 *   Support for Multi-Table Synthesis (SDV multi-table models, or multi-level IPF).
 *   Advanced privacy-enhancing techniques.
+*   **Integrate Australian Bureau of Statistics (ABS) API:** Research and implement a client for the ABS Data API (https://data.api.abs.gov.au/rest/) to fetch relevant datasets. This will involve understanding their SDMX-based API, data formats (XML, JSON, CSV), and identifying useful datasets for population synthesis.
 
 This roadmap (V4) will be the guide for subsequent development.
 ```
