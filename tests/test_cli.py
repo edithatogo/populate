@@ -447,9 +447,69 @@ def test_synthesize_success_with_model_name_option(mock_to_csv, mock_read_csv, m
 
     assert result.exit_code == 0, f"CLI Error: {result.output}"
     # Check PopulationSynthesizer was called with the specified model_name and no explicit metadata
-    mock_synthesizer_class.assert_called_once_with(metadata_dict=None, model_name=model_to_use, model_kwargs={}) # model_kwargs was missing
+    mock_synthesizer_class.assert_called_once_with(metadata_dict=None, model_name=model_to_use, model_kwargs={})
     assert f"Fitting SDV model ({model_to_use})" in result.output
     assert f"Generating {num_rows} synthetic rows using {model_to_use} model" in result.output
+
+@patch('src.synthetic_population_generator.cli.PopulationSynthesizer', autospec=True)
+@patch('pandas.read_csv')
+@patch('pandas.DataFrame.to_csv')
+def test_synthesize_success_with_model_kwargs(mock_to_csv, mock_read_csv, mock_synthesizer_class, tmp_path):
+    runner = CliRunner()
+    mock_synthesizer_instance = mock_synthesizer_class.return_value
+    mock_read_csv.return_value = pd.DataFrame({'feature': ['A']})
+    mock_synthesizer_instance.sample.return_value = pd.DataFrame({'feature': ['X']})
+
+    input_file = tmp_path / "real_kwargs.csv"; input_file.touch()
+    output_file = tmp_path / "synth_kwargs.csv"
+    model_kwargs_json = '{"epochs": 200, "verbose": false}'
+    expected_kwargs_dict = {"epochs": 200, "verbose": False}
+
+    result = runner.invoke(populate, [
+        'synthesize', str(input_file),
+        '--output-file', str(output_file),
+        '--num-rows', '3',
+        '--model-kwargs', model_kwargs_json
+    ])
+    assert result.exit_code == 0, f"CLI Error: {result.output}"
+    mock_synthesizer_class.assert_called_once_with(
+        metadata_dict=None,
+        model_name='FAST_ML', # Default model
+        model_kwargs=expected_kwargs_dict
+    )
+
+def test_synthesize_invalid_json_model_kwargs(tmp_path):
+    runner = CliRunner()
+    input_file = tmp_path / "real_bad_kwargs.csv"; input_file.touch()
+    pd.DataFrame({'a':[1]}).to_csv(input_file, index=False) # ensure read_csv doesn't fail first
+    output_file = tmp_path / "synth_bad_kwargs.csv"
+    model_kwargs_json = '{"epochs": 200, "verbose": falsy}' # Invalid boolean
+
+    result = runner.invoke(populate, [
+        'synthesize', str(input_file),
+        '--output-file', str(output_file),
+        '--num-rows', '3',
+        '--model-kwargs', model_kwargs_json
+    ])
+    assert result.exit_code == 1
+    assert "Error: Invalid JSON format for --model-kwargs." in result.output
+
+def test_synthesize_model_kwargs_not_dict(tmp_path):
+    runner = CliRunner()
+    input_file = tmp_path / "real_kwargs_list.csv"; input_file.touch()
+    pd.DataFrame({'a':[1]}).to_csv(input_file, index=False)
+    output_file = tmp_path / "synth_kwargs_list.csv"
+    model_kwargs_json = '[{"epochs": 200}]' # JSON Array, not object
+
+    result = runner.invoke(populate, [
+        'synthesize', str(input_file),
+        '--output-file', str(output_file),
+        '--num-rows', '3',
+        '--model-kwargs', model_kwargs_json
+    ])
+    assert result.exit_code == 1
+    assert "Error: --model-kwargs must be a JSON object/dictionary." in result.output
+
 
 def test_synthesize_cli_no_metadata_passed_to_synthesizer(tmp_path, caplog):
     """

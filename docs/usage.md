@@ -295,6 +295,7 @@ The `populate` CLI provides commands for common operations. Ensure you have inst
         *   `-n, --num-rows N`: (Required) Number of synthetic rows to generate.
         *   `--metadata-path METADATA_JSON_PATH`: Path to an SDV metadata JSON file. If not given, metadata is auto-detected.
         *   `-m, --model-name MODEL`: Name of the SDV model to use (e.g., `FAST_ML`, `GaussianCopula`, `CTGAN`, `TVAE`). Default: `FAST_ML`.
+        *   `--model-kwargs JSON_STRING`: (Optional) JSON string of keyword arguments for the SDV model constructor (e.g., `'{"epochs": 100, "verbose": false}'`). This allows passing specific hyperparameters to the selected SDV model. Ensure quotes within the JSON string are properly escaped if providing directly on the command line.
 
 5.  **`generate-seed`**: Generates seed microdata from a YAML parameter definition file.
     ```bash

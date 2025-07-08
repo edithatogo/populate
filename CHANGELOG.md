@@ -54,6 +54,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     *   Added `populate generate-seed` CLI command to `src/synthetic_population_generator/cli.py`.
     *   Added comprehensive tests for `SeedGenerator` and the `generate-seed` CLI command in `tests/test_seed_generator.py` and `tests/test_cli.py`.
     *   Updated documentation (`docs/api.md`, `docs/usage.md`) for this feature.
+*   **CLI `synthesize` Enhancement:**
+    *   Added `--model-kwargs` option to `populate synthesize` command in `cli.py`. This allows passing a JSON string of keyword arguments directly to the constructor of the selected SDV model (e.g., for setting `epochs`, `batch_size`).
+    *   Updated unit tests in `tests/test_cli.py` to cover this new option, including parsing and error handling for the JSON string.
+    *   Updated documentation in `docs/usage.md` to include the `--model-kwargs` option.
 *   **CLI `filter-data` Enhancement:**
     *   Added `--conditions-file` option to `populate filter-data` command in `cli.py`, allowing filter conditions to be loaded from a JSON file. This is mutually exclusive with the existing `--conditions` string option.
     *   Updated unit tests in `tests/test_cli.py` to cover the new option and its behavior.

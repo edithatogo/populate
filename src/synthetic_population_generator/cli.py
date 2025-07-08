@@ -384,9 +384,11 @@ def fetch_abs_data(ctx, dataflow_id, output_file, agency_id, series_key,
               default='FAST_ML',
               help="Name of the SDV synthesizer model to use.",
               show_default=True)
-# TODO: Add --model-kwargs option (e.g., as JSON string) later if complex model params needed via CLI.
+@click.option('--model-kwargs', type=str, default=None,
+              help="JSON string of keyword arguments for the SDV model constructor (e.g., '{\"epochs\": 100}'). "
+                   "Ensure proper escaping if providing directly on the command line.")
 @click.pass_context
-def synthesize(ctx, input_path, output_file, num_rows, metadata_path, model_name):
+def synthesize(ctx, input_path, output_file, num_rows, metadata_path, model_name, model_kwargs):
     """
     Generates a synthetic dataset from real data using an SDV model.
     
@@ -427,10 +429,26 @@ def synthesize(ctx, input_path, output_file, num_rows, metadata_path, model_name
             click.echo("No metadata file provided. SDV will attempt to auto-detect metadata.")
 
         # Pass model_name to the synthesizer. model_kwargs could be added later.
+        parsed_model_kwargs = {}
+        if model_kwargs:
+            try:
+                parsed_model_kwargs = json.loads(model_kwargs)
+                if not isinstance(parsed_model_kwargs, dict):
+                    raise ValueError("--model-kwargs must be a JSON object/dictionary.")
+                logger.info(f"Using model_kwargs: {parsed_model_kwargs}")
+            except json.JSONDecodeError as e:
+                logger.error(f"Invalid JSON string for --model-kwargs: {model_kwargs}. Error: {e}", exc_info=True)
+                click.secho(f"Error: Invalid JSON format for --model-kwargs. Details: {e}", fg="red", err=True)
+                ctx.exit(1)
+            except ValueError as e: # Catch our custom error
+                logger.error(str(e), exc_info=True)
+                click.secho(f"Error: {e}", fg="red", err=True)
+                ctx.exit(1)
+
         synthesizer = PopulationSynthesizer(
             metadata_dict=metadata_dict, # Will be None if not loaded
-            model_name=model_name
-            # model_kwargs={} # Placeholder for future CLI option
+            model_name=model_name,
+            model_kwargs=parsed_model_kwargs
         )
 
         click.echo(f"Fitting SDV model ({model_name}) to the data... (This may take some time)")
