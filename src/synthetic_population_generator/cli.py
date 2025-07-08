@@ -938,61 +938,44 @@ if __name__ == '__main__':
     populate()
 
 # --- New Command: compare-data ---
-from .comparison import compare_columns # Import the comparison function
+from .comparison import compare_columns as compare_columns_util # Import the comparison function
 
 def format_comparison_results_text(results: dict) -> str:
     """
     Format column comparison results into a readable text report.
-    
-    Parameters:
-        results (dict): A dictionary containing comparison metrics for each column, including types, metrics for each file, and any error messages.
-    
-    Returns:
-        str: A formatted string summarizing the comparison of specified columns between two datasets, including metrics and error messages where applicable.
     """
     output_lines = ["\n--- Column Comparison Report ---"]
 
     for col_name, data in results.items():
-        output_lines.append(f"\nColumn: '{col_name}' (Type: {data.get('type', 'N/A')})")
-        output_lines.append("-" * (len(col_name) + 18)) # Dynamic underline
+        output_lines.append(f"\nColumn: '{col_name}' (Comparison Type: {data.get('comparison_type', 'N/A')})")
+        output_lines.append("-" * (len(col_name) + 30)) # Dynamic underline
 
         metrics1 = data.get('df1_metrics', {})
         metrics2 = data.get('df2_metrics', {})
 
-        if 'error' in metrics1 and metrics1.get('status') != "N/A": # status N/A is default, error is specific
-            output_lines.append(f"  File 1: {metrics1['error']}")
-        if 'error' in metrics2 and metrics2.get('status') != "N/A":
-            output_lines.append(f"  File 2: {metrics2['error']}")
-
-        # Determine all unique metric keys from both, preferring df1_metrics if no errors
-        # and then df2_metrics if no errors.
-        metric_keys = []
-        if 'error' not in metrics1:
-            metric_keys.extend(k for k in metrics1.keys() if k not in metric_keys and k != 'status' and k != 'error')
-        if 'error' not in metrics2:
-            metric_keys.extend(k for k in metrics2.keys() if k not in metric_keys and k != 'status' and k != 'error')
-
-        # Fallback if both have errors but different keys (unlikely with current structure but robust)
-        if not metric_keys and ('error' in metrics1 or 'error' in metrics2):
-            if 'error' in metrics1 and metrics1.get('status') != "N/A":
-                 metric_keys.extend(k for k in metrics1.keys() if k not in metric_keys and k != 'status')
-            if 'error' in metrics2 and metrics2.get('status') != "N/A":
-                 metric_keys.extend(k for k in metrics2.keys() if k not in metric_keys and k != 'status')
+        # Print Dtypes first
+        dtype1 = metrics1.get('dtype', 'N/A')
+        dtype2 = metrics2.get('dtype', 'N/A')
+        output_lines.append(f"  DataType          : {dtype1:<15} (File1) | {dtype2:<15} (File2)")
 
 
-        if not metric_keys and data.get('type') == 'not_found': # If column not found in either
-             pass # Error messages already added
+        if 'error' in metrics1:
+            output_lines.append(f"  File 1 Metrics    : {metrics1['error']}")
+        else:
+            # Determine all unique metric keys from both, excluding 'dtype' and 'error'
+            metric_keys = sorted(list(set(metrics1.keys()) | set(metrics2.keys()) - {'dtype', 'error'}))
 
-        elif not metric_keys:
-            output_lines.append("  No metrics available for comparison (column might be missing or types incompatible).")
+            max_key_len = max(len(k) for k in metric_keys) if metric_keys else 10 # Default length
 
+            for key in metric_keys:
+                val1_str = str(metrics1.get(key, "N/A"))
+                val2_str = str(metrics2.get(key, "N/A"))
+                output_lines.append(f"  {key:<{max_key_len}} : {val1_str:<15} (File1) | {val2_str:<15} (File2)")
 
-        max_key_len = max(len(k) for k in metric_keys) if metric_keys else 0
+        # If only df2 had an error and df1 didn't (so keys might not be populated from df2_metrics)
+        if 'error' in metrics2 and 'error' not in metrics1 :
+             output_lines.append(f"  File 2 Metrics    : {metrics2['error']}")
 
-        for key in sorted(metric_keys): # Sort for consistent output
-            val1_str = str(metrics1.get(key, "N/A"))
-            val2_str = str(metrics2.get(key, "N/A"))
-            output_lines.append(f"  {key:<{max_key_len}} : {val1_str:<15} (File1) | {val2_str:<15} (File2)")
 
     output_lines.append("\n--- End of Report ---")
     return "\n".join(output_lines)
