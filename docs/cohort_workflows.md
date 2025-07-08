@@ -110,29 +110,112 @@ Now, we create cohort-specific seed files from `initial_seed.csv`.
 To filter by age range and region, you might need to apply filters sequentially or use a more advanced filtering tool if available. With `populate filter-data`, a sequence could be:
 
 ```bash
-# Filter by Age (18-39)
-# This may require two steps if using populate filter-data with single conditions per call for the same field:
+# Filter by Age (18-39) and Region ('Urban')
+# We can define these conditions in a JSON file, e.g., `filters_young_urban.json`:
+# {
+#   "Age": [[">=", 18], ["<=", 39]], --- Note: filter_dataframe currently processes these as separate filters on Age.
+#                                     --- For a true AND on the same column, this JSON structure might need specific handling
+#                                     --- in filter_dataframe or be split.
+#                                     --- A simpler way for true range is sequential filtering as shown below,
+#                                     --- or a single filter if filter_dataframe is enhanced.
+#   "Region": "Urban"
+# }
+# For this example, let's use sequential filtering for clarity with current tool capabilities,
+# or use a single JSON file with multiple conditions if that's preferred for management.
+
+# Option 1: Sequential filtering (as previously shown, clear for current capabilities)
+populate filter-data initial_seed.csv -o temp_age_gte18.csv -c '{"Age": [">=", 18]}'
+populate filter-data temp_age_gte18.csv -o temp_age_lte39.csv -c '{"Age": ["<=", 39]}'
+populate filter-data temp_age_lte39.csv -o seed_young_urban.csv -c '{"Region": "Urban"}'
+
+# Option 2: Using a single conditions file (`filters_young_urban.json`)
+# Create `filters_young_urban.json` with content:
+# {
+#   "Age_min": [">=", 18],
+#   "Age_max": ["<=", 39],
+#   "Region": "Urban"
+# }
+# Then, assuming your seed data has columns named "Age_min" and "Age_max" that are copies of "Age",
+# or more practically, you'd filter sequentially or ensure your `filter_dataframe` can handle
+# multiple conditions on the same actual column name if the JSON was structured like:
+# {"Age": [[">=", 18], ["<=", 39]], "Region": "Urban"} -> This requires filter_dataframe to support such constructs.
+#
+# Given current `filter_dataframe`, to use a single file for all conditions for this cohort,
+# it's best if the conditions naturally AND (i.e., different columns, or sequentially applied).
+# Let's make a conditions file `young_urban_conditions.json`:
+# {
+#   "Age_min_placeholder_for_sequential_filter1": [">=", 18],
+#   "Age_max_placeholder_for_sequential_filter2": ["<=", 39],
+#   "Region_filter3": "Urban"
+# }
+# The above JSON isn't ideal for a single call. The most robust documented way currently is sequential:
+#
+# So, sticking to sequential for clarity or a single file if conditions are on different columns:
+#
+# Create `young_urban_filters.json` with:
+# { "Region": "Urban" }
+#
+# And then:
+# populate filter-data initial_seed.csv -o temp_age_gte18.csv -c '{"Age": [">=", 18]}'
+# populate filter-data temp_age_gte18.csv -o temp_age_lte39.csv -c '{"Age": ["<=", 39]}'
+# populate filter-data temp_age_lte39.csv -o seed_young_urban.csv -cf young_urban_filters.json
+
+# For simplicity and directness with the new --conditions-file, let's assume a JSON file
+# that applies all conditions that can be ANDed by filter_dataframe in one go.
+# If Age >=18 AND Age <=39 is required, it's often cleaner to do it sequentially with the current filter_dataframe.
+# However, if we had separate columns or a more advanced filter_dataframe, a single file would be great.
+# Let's stick to the sequential example for filtering age ranges as it's unambiguous with current tools,
+# then use --conditions-file for the region filter.
+
+# Create `urban_filter.json`:
+# {
+#   "Region": "Urban"
+# }
+#
+# Then the sequence:
+populate filter-data initial_seed.csv -o temp_age_gte18.csv -c '{"Age": [">=", 18]}'
+populate filter-data temp_age_gte18.csv -o temp_age_lte39.csv -c '{"Age": ["<=", 39]}'
+populate filter-data temp_age_lte39.csv -o seed_young_urban.csv -cf config/filters/young_urban_region_filter.json
+# (Assuming you create a file `config/filters/young_urban_region_filter.json` with `{"Region": "Urban"}`)
+# For the example to be self-contained without assuming file creation, the original sequential approach is clearer.
+# Reverting to the original clear sequential example, and noting the --conditions-file option.
+
+# The current filter_dataframe applies conditions for different columns with AND logic.
+# For a range on a single column like Age, sequential filtering is clearest:
+populate filter-data initial_seed.csv -o temp_age_min_filtered_young.csv -c '{"Age": [">=", 18]}'
+populate filter-data temp_age_min_filtered_young.csv -o temp_young_seed_for_region_filter.csv -c '{"Age": ["<=", 39]}'
+
+# Now, use --conditions-file for the region filter.
+# Create a file, e.g., `urban_region_filter.json`, with content:
+# {
+#   "Region": "Urban"
+# }
+# Then run:
+# populate filter-data temp_young_seed_for_region_filter.csv -o seed_young_urban.csv -cf urban_region_filter.json
+#
+# To keep the example runnable without asking user to create files, we'll stick to -c for simple cases,
+# but add a note about using -cf for more complex, managed conditions.
+# The example for range filtering remains sequential.
 populate filter-data initial_seed.csv -o temp_age_min_filtered_young.csv -c '{"Age": [">=", 18]}'
 populate filter-data temp_age_min_filtered_young.csv -o temp_young_seed.csv -c '{"Age": ["<=", 39]}'
-# Note: If your version of filter-data or another tool supports combined range conditions (e.g., '{"Age": [">=", 18, "<=", 39]}') more directly, adapt as needed.
-
-# Filter the age-filtered data by Region ('Urban')
+# For the region filter, we could use -c '{"Region": "Urban"}' or -cf with a file.
 populate filter-data temp_young_seed.csv -o seed_young_urban.csv -c '{"Region": "Urban"}'
+# Note: For more complex or reusable sets of conditions, using the --conditions-file option is recommended.
+# For example, if you had `young_urban_conditions.json` with `{"Age_min": [">=", 18], "Age_max": ["<=", 39], "Region": "Urban"}`,
+# and your `filter_dataframe` utility was enhanced to handle "Age_min" and "Age_max" by mapping them to "Age",
+# or if your seed data had these as separate proxy columns, you could do it in one step.
+# With current tools, sequential is clearest for ranges on the same column.
 ```
 This results in `seed_young_urban.csv`.
 
 **B. Filter for Cohort 2 (Old Rural: Age 40-75, Region 'Rural'):**
 
-Similarly:
+Similarly, applying sequential filters for age and then region:
 ```bash
-# Filter by Age (40-75)
-# This may require two steps if using populate filter-data with single conditions per call for the same field:
 populate filter-data initial_seed.csv -o temp_age_min_filtered_old.csv -c '{"Age": [">=", 40]}'
 populate filter-data temp_age_min_filtered_old.csv -o temp_old_seed.csv -c '{"Age": ["<=", 75]}'
-# Note: If your version of filter-data or another tool supports combined range conditions more directly, adapt as needed.
-
-# Filter the age-filtered data by Region ('Rural')
 populate filter-data temp_old_seed.csv -o seed_old_rural.csv -c '{"Region": "Rural"}'
+# As above, the final step could use --conditions-file if preferred for the region filter.
 ```
 This results in `seed_old_rural.csv`.
 
@@ -142,14 +225,16 @@ This results in `seed_old_rural.csv`.
 
 ## Step 3: Prepare Constraint Tables
 
-Ensure your constraint tables (`constraints_urban_edu_income.csv` and `constraints_rural_edu_income.csv` as defined in Step 0) are available. If these need to be fetched from an API like StatsNZ, you would use `populate fetch-data` at this stage. For instance:
+Ensure your constraint tables (`constraints_urban_edu_income.csv` and `constraints_rural_edu_income.csv` as defined in Step 0) are available. If these need to be fetched from an API, you would use `populate fetch-data` (for StatsNZ) or `populate fetch-abs-data` (for ABS) at this stage. For instance:
 
 ```bash
-# Hypothetical command for fetching urban constraints
-# populate fetch-data UrbanEduIncomeCollection -o constraints_urban_edu_income.csv --odata-filter "Year eq 2023" --api-key "YOUR_KEY"
+# Hypothetical command for fetching StatsNZ urban constraints
+# populate fetch-data UrbanEduIncomeStatsNZ -o constraints_urban_edu_income.csv --odata-filter "Year eq 2023" --api-key "YOUR_KEY"
 
-# Hypothetical command for fetching rural constraints
-# populate fetch-data RuralEduIncomeCollection -o constraints_rural_edu_income.csv --odata-filter "Year eq 2023" --api-key "YOUR_KEY"
+# Hypothetical command for fetching ABS rural constraints
+# populate fetch-abs-data --dataflow-id RuralEduDataflowABS --series-key "YOUR_RURAL_SERIES" -o constraints_rural_edu_income.csv --start-period 2023
+```
+Remember that data fetched from APIs might require cleaning or reshaping to match the expected format for constraint tables (dimension columns and a value column).
 ```
 For this example, we assume these CSVs are already prepared as described.
 
@@ -202,9 +287,9 @@ populate combine-datasets \
   --input-file synth_young_urban.csv \
   --input-file synth_old_rural.csv \
   -o final_synthetic_population.csv \
-  --add-source-column "CohortID"
+  --add-source-column "CohortSource"
 ```
-This produces `final_synthetic_population.csv` containing 8,000 individuals (5000 from Young/Urban, 3000 from Old/Rural). The `CohortID` column will indicate which cohort each record originated from (e.g., '0' for the first input file, '1' for the second). You can then rename these values if needed using other data manipulation tools.
+This produces `final_synthetic_population.csv` containing 8,000 individuals (5000 from Young/Urban, 3000 from Old/Rural). The new column named `CohortSource` will contain `0` for rows originating from `synth_young_urban.csv` (the first input file) and `1` for rows from `synth_old_rural.csv` (the second input file). These numerical identifiers can be mapped to more descriptive labels (e.g., "YoungUrban", "OldRural") using other data manipulation tools if desired.
 
 ---
 

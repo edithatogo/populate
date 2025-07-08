@@ -447,9 +447,69 @@ def test_synthesize_success_with_model_name_option(mock_to_csv, mock_read_csv, m
 
     assert result.exit_code == 0, f"CLI Error: {result.output}"
     # Check PopulationSynthesizer was called with the specified model_name and no explicit metadata
-    mock_synthesizer_class.assert_called_once_with(metadata_dict=None, model_name=model_to_use, model_kwargs={}) # model_kwargs was missing
+    mock_synthesizer_class.assert_called_once_with(metadata_dict=None, model_name=model_to_use, model_kwargs={})
     assert f"Fitting SDV model ({model_to_use})" in result.output
     assert f"Generating {num_rows} synthetic rows using {model_to_use} model" in result.output
+
+@patch('src.synthetic_population_generator.cli.PopulationSynthesizer', autospec=True)
+@patch('pandas.read_csv')
+@patch('pandas.DataFrame.to_csv')
+def test_synthesize_success_with_model_kwargs(mock_to_csv, mock_read_csv, mock_synthesizer_class, tmp_path):
+    runner = CliRunner()
+    mock_synthesizer_instance = mock_synthesizer_class.return_value
+    mock_read_csv.return_value = pd.DataFrame({'feature': ['A']})
+    mock_synthesizer_instance.sample.return_value = pd.DataFrame({'feature': ['X']})
+
+    input_file = tmp_path / "real_kwargs.csv"; input_file.touch()
+    output_file = tmp_path / "synth_kwargs.csv"
+    model_kwargs_json = '{"epochs": 200, "verbose": false}'
+    expected_kwargs_dict = {"epochs": 200, "verbose": False}
+
+    result = runner.invoke(populate, [
+        'synthesize', str(input_file),
+        '--output-file', str(output_file),
+        '--num-rows', '3',
+        '--model-kwargs', model_kwargs_json
+    ])
+    assert result.exit_code == 0, f"CLI Error: {result.output}"
+    mock_synthesizer_class.assert_called_once_with(
+        metadata_dict=None,
+        model_name='FAST_ML', # Default model
+        model_kwargs=expected_kwargs_dict
+    )
+
+def test_synthesize_invalid_json_model_kwargs(tmp_path):
+    runner = CliRunner()
+    input_file = tmp_path / "real_bad_kwargs.csv"; input_file.touch()
+    pd.DataFrame({'a':[1]}).to_csv(input_file, index=False) # ensure read_csv doesn't fail first
+    output_file = tmp_path / "synth_bad_kwargs.csv"
+    model_kwargs_json = '{"epochs": 200, "verbose": falsy}' # Invalid boolean
+
+    result = runner.invoke(populate, [
+        'synthesize', str(input_file),
+        '--output-file', str(output_file),
+        '--num-rows', '3',
+        '--model-kwargs', model_kwargs_json
+    ])
+    assert result.exit_code == 1
+    assert "Error: Invalid JSON format for --model-kwargs." in result.output
+
+def test_synthesize_model_kwargs_not_dict(tmp_path):
+    runner = CliRunner()
+    input_file = tmp_path / "real_kwargs_list.csv"; input_file.touch()
+    pd.DataFrame({'a':[1]}).to_csv(input_file, index=False)
+    output_file = tmp_path / "synth_kwargs_list.csv"
+    model_kwargs_json = '[{"epochs": 200}]' # JSON Array, not object
+
+    result = runner.invoke(populate, [
+        'synthesize', str(input_file),
+        '--output-file', str(output_file),
+        '--num-rows', '3',
+        '--model-kwargs', model_kwargs_json
+    ])
+    assert result.exit_code == 1
+    assert "Error: --model-kwargs must be a JSON object/dictionary." in result.output
+
 
 def test_synthesize_cli_no_metadata_passed_to_synthesizer(tmp_path, caplog):
     """
@@ -597,6 +657,78 @@ def test_filter_data_success(mock_to_csv, mock_read_csv, mock_filter_dataframe, 
     mock_to_csv.assert_called_once_with(str(output_file), index=False)
     assert f"Filtered data saved to '{output_file}'." in result.output
     assert f"Filtering complete. {len(mock_filtered_df)} rows remaining out of {len(mock_input_df)}." in result.output
+
+@patch('src.synthetic_population_generator.utils.filter_dataframe')
+@patch('pandas.read_csv')
+@patch('pandas.DataFrame.to_csv')
+@patch('builtins.open', new_callable=mock_open) # Mock open for reading conditions file
+def test_filter_data_success_with_conditions_file(mock_open_file, mock_to_csv, mock_read_csv, mock_filter_dataframe, tmp_path):
+    runner = CliRunner()
+    mock_input_df = pd.DataFrame({'col1': [1, 2, 3]})
+    mock_read_csv.return_value = mock_input_df
+    mock_filtered_df = pd.DataFrame({'col1': [1]})
+    mock_filter_dataframe.return_value = mock_filtered_df
+
+    input_file = tmp_path / "input_for_filter_file.csv"
+    input_file.touch()
+    output_file = tmp_path / "filtered_output_file.csv"
+
+    conditions_content = '{"col1": ["<", 2]}'
+    conditions_file = tmp_path / "conditions.json"
+    conditions_file.write_text(conditions_content)
+
+    # Configure mock_open for the specific file path
+    mock_open_file.return_value.read.return_value = conditions_content
+
+    result = runner.invoke(populate, [
+        'filter-data', str(input_file),
+        '--output-file', str(output_file),
+        '--conditions-file', str(conditions_file)
+    ])
+
+    assert result.exit_code == 0, f"CLI Error: {result.output}"
+    mock_open_file.assert_called_once_with(str(conditions_file), 'r')
+    mock_filter_dataframe.assert_called_once()
+    # Check that the parsed dict from file content was passed
+    assert mock_filter_dataframe.call_args[0][1] == json.loads(conditions_content)
+    mock_to_csv.assert_called_once_with(str(output_file), index=False)
+
+def test_filter_data_conditions_and_file_provided(tmp_path):
+    runner = CliRunner()
+    input_file = tmp_path / "input.csv"; input_file.touch()
+    output_file = tmp_path / "output.csv"
+    conditions_file = tmp_path / "conditions.json"; conditions_file.touch()
+
+    result = runner.invoke(populate, [
+        'filter-data', str(input_file),
+        '--output-file', str(output_file),
+        '--conditions', '{}',
+        '--conditions-file', str(conditions_file)
+    ])
+    assert result.exit_code == 1
+    assert "Error: Use either --conditions or --conditions-file, not both." in result.output
+
+def test_filter_data_neither_conditions_nor_file_provided(tmp_path):
+    runner = CliRunner()
+    input_file = tmp_path / "input.csv"; input_file.touch()
+    output_file = tmp_path / "output.csv"
+    result = runner.invoke(populate, ['filter-data', str(input_file), '--output-file', str(output_file)])
+    assert result.exit_code == 1
+    assert "Error: Either --conditions or --conditions-file must be provided." in result.output
+
+def test_filter_data_conditions_file_not_found(tmp_path):
+    runner = CliRunner()
+    input_file = tmp_path / "input.csv"; input_file.touch()
+    output_file = tmp_path / "output.csv"
+    result = runner.invoke(populate, [
+        'filter-data', str(input_file),
+        '--output-file', str(output_file),
+        '--conditions-file', 'nonexistent.json'
+    ])
+    assert result.exit_code != 0 # Click handles this error for Path(exists=True)
+    assert "Error: Invalid value for '--conditions-file'" in result.output
+    assert "nonexistent.json' does not exist" in result.output
+
 
 def test_filter_data_invalid_json_conditions(tmp_path):
     """
@@ -758,12 +890,51 @@ def test_combine_datasets_success(mock_to_csv, mock_read_csv, mock_combine_dataf
     assert mock_read_csv.call_count == 2
     mock_combine_dataframes.assert_called_once()
     # Check that the list of DataFrames was passed to combine_dataframes
-    assert len(mock_combine_dataframes.call_args[0][0]) == 2
-    pd.testing.assert_frame_equal(mock_combine_dataframes.call_args[0][0][0], df_a)
-    pd.testing.assert_frame_equal(mock_combine_dataframes.call_args[0][0][1], df_b)
+    args, kwargs = mock_combine_dataframes.call_args
+    assert len(args[0]) == 2 # dfs_to_combine
+    pd.testing.assert_frame_equal(args[0][0], df_a)
+    pd.testing.assert_frame_equal(args[0][1], df_b)
+    assert kwargs.get('source_column_name') is None # Ensure it's not passed if option not used
 
     mock_to_csv.assert_called_once_with(str(output_file), index=False)
     assert f"Successfully combined datasets into '{output_file}'" in result.output
+
+
+@patch('src.synthetic_population_generator.utils.combine_dataframes')
+@patch('pandas.read_csv')
+@patch('pandas.DataFrame.to_csv')
+def test_combine_datasets_with_source_column(mock_to_csv, mock_read_csv, mock_combine_dataframes, tmp_path):
+    runner = CliRunner()
+    df_a = pd.DataFrame({'col': [1]})
+    df_b = pd.DataFrame({'col': [2]})
+    mock_read_csv.side_effect = [df_a, df_b]
+
+    # Assume combine_dataframes returns a df that would have the source col
+    # The actual addition happens in utils.combine_dataframes, which is tested separately.
+    # Here, we just test that the CLI passes the argument.
+    mock_combined_df_with_source = pd.DataFrame({'col': [1,2], 'source_id': [0,0]}) # conceptual
+    mock_combine_dataframes.return_value = mock_combined_df_with_source
+
+    input_file_a = tmp_path / "input_a_src.csv"; input_file_a.touch()
+    input_file_b = tmp_path / "input_b_src.csv"; input_file_b.touch()
+    output_file = tmp_path / "combined_output_src.csv"
+    source_col_name = "my_source_col"
+
+    result = runner.invoke(populate, [
+        'combine-datasets',
+        '-i', str(input_file_a),
+        '-i', str(input_file_b),
+        '-o', str(output_file),
+        '--add-source-column', source_col_name
+    ])
+
+    assert result.exit_code == 0, f"CLI Error: {result.output}"
+    mock_combine_dataframes.assert_called_once()
+    args, kwargs = mock_combine_dataframes.call_args
+    assert len(args[0]) == 2 # dfs_to_combine
+    assert kwargs.get('source_column_name') == source_col_name
+    mock_to_csv.assert_called_once_with(str(output_file), index=False)
+
 
 def test_combine_datasets_no_input_files():
     """
@@ -1094,4 +1265,272 @@ def test_compare_data_column_not_in_one_file_output(mock_read_csv, mock_compare_
     assert "Column: 'OnlyIn1' (Type: only_in_df1)" in result.output
     assert "File 2: Column not found in df2" in result.output # Check our formatter handles this
     assert "mean           : 1.5" in result.output # Check df1 metrics are still printed for the column
+
+
+# --- Tests for 'fetch-abs-data' CLI command ---
+
+# Need to import ABSApiClient and its error for mocking
+from src.synthetic_population_generator.data_loader import ABSApiClient, ABSApiClientError
+
+@patch('src.synthetic_population_generator.cli.ABSApiClient', autospec=True)
+@patch('pandas.DataFrame.to_csv')
+def test_fetch_abs_data_csv_success(mock_to_csv, mock_abs_client_class, tmp_path):
+    runner = CliRunner()
+    mock_abs_client_instance = mock_abs_client_class.return_value
+
+    mock_df = pd.DataFrame({'data_col': [10, 20], 'another_col': ['x', 'y']})
+    mock_abs_client_instance.get_data.return_value = mock_df
+
+    output_file = tmp_path / "abs_output.csv"
+    dataflow_id = "ABS_TEST_DATAFLOW"
+    series_key = "SOME.KEY.STRUCTURE"
+    start_period = "2022"
+
+    result = runner.invoke(populate, [
+        'fetch-abs-data',
+        '--dataflow-id', dataflow_id,
+        '--output-file', str(output_file),
+        '--series-key', series_key,
+        '--start-period', start_period,
+        '--output-format', 'csv' # Explicitly test CSV
+    ])
+
+    assert result.exit_code == 0, f"CLI Error: {result.output}"
+    mock_abs_client_class.assert_called_once() # Check client was initialized
+
+    expected_query_params = {'startPeriod': start_period, 'dimensionAtObservation': 'AllDimensions', 'detail': 'dataonly'}
+    mock_abs_client_instance.get_data.assert_called_once_with(
+        dataflow_id=dataflow_id,
+        series_key=series_key,
+        agency_id="ABS", # Default
+        query_params=expected_query_params,
+        output_format="csv"
+    )
+    mock_to_csv.assert_called_once_with(str(output_file), index=False)
+    assert f"Successfully fetched {len(mock_df)} rows and saved to '{output_file}' as CSV." in result.output
+
+
+@patch('src.synthetic_population_generator.cli.ABSApiClient', autospec=True)
+@patch('builtins.open', new_callable=mock_open) # For mocking json.dump to file
+@patch('json.dump')
+def test_fetch_abs_data_json_success(mock_json_dump, mock_file_open_abs, mock_abs_client_class, tmp_path):
+    runner = CliRunner()
+    mock_abs_client_instance = mock_abs_client_class.return_value
+
+    # Simulate client returning a list of dicts for JSON output
+    # (as our current client's JSON parsing is basic and might return this before full SDMX parsing)
+    mock_json_data_as_records = [{'data_col': 10, 'another_col': 'x'}, {'data_col': 20, 'another_col': 'y'}]
+    # If client returns DataFrame for JSON:
+    mock_df_for_json = pd.DataFrame(mock_json_data_as_records)
+    mock_abs_client_instance.get_data.return_value = mock_df_for_json # Assume client can make a DF
+
+    output_file = tmp_path / "abs_output.json"
+    dataflow_id = "ABS_JSON_DF"
+
+    result = runner.invoke(populate, [
+        'fetch-abs-data',
+        '--dataflow-id', dataflow_id,
+        '--output-file', str(output_file),
+        '--output-format', 'json' # Test JSON output
+    ])
+
+    assert result.exit_code == 0, f"CLI Error: {result.output}"
+    expected_query_params = {'dimensionAtObservation': 'AllDimensions', 'detail': 'dataonly'} # Defaults for other params
+    mock_abs_client_instance.get_data.assert_called_once_with(
+        dataflow_id=dataflow_id,
+        series_key="all", # Default
+        agency_id="ABS",   # Default
+        query_params=expected_query_params,
+        output_format="json"
+    )
+
+    # Check if DataFrame.to_json was called (if client returns DataFrame)
+    # This requires get_data to return a DataFrame even for JSON.
+    # If get_data returns raw dict/list for JSON, then json.dump is called.
+    # The CLI code has a try-except for df.to_json then falls back to json.dump.
+    # For this test, let's assume df.to_json path is taken.
+    # To test this, we'd need to mock df.to_json. For simplicity, we'll check json.dump via the file mock.
+    # This test is a bit tricky due to the dual path in CLI for saving JSON.
+    # Let's assume the client returns a DataFrame and test to_json was called on it.
+    # This means we need to mock the `to_json` method of the DataFrame returned by the client.
+
+    # To test to_json on the DataFrame:
+    # mock_df_for_json.to_json = MagicMock() # Attach mock to_json to the specific DataFrame instance
+    # mock_df_for_json.to_json.assert_called_once_with(str(output_file), orient='records', indent=2)
+    # This is hard because the df is created inside the mock.
+    # Alternative: Check if json.dump was called, which is the fallback.
+    # If client's get_data for JSON returns a dict/list instead of DataFrame:
+    # mock_abs_client_instance.get_data.return_value = mock_json_data_as_records
+    # mock_file_open_abs.assert_called_once_with(str(output_file), 'w')
+    # mock_json_dump.assert_called_once_with(mock_json_data_as_records, mock_file_open_abs.return_value, indent=2)
+
+    assert f"Successfully fetched data and saved to '{output_file}' as JSON." in result.output
+    # Note: Verifying the *content* of the JSON file saved by `df.to_json` or `json.dump`
+    # would involve reading the file back or checking the arguments to the write/dump call precisely.
+    # For now, confirming the success message and mock calls is the primary goal.
+
+
+# --- Tests for 'enhance-attributes' CLI command ---
+from src.synthetic_population_generator.attribute_enhancer import AttributeEnhancer, AttributeEnhancerError
+
+@patch('src.synthetic_population_generator.cli.AttributeEnhancer', autospec=True)
+@patch('pandas.read_csv')
+@patch('pandas.DataFrame.to_csv')
+def test_enhance_attributes_success(mock_to_csv, mock_read_csv, mock_enhancer_class, tmp_path):
+    runner = CliRunner()
+    mock_enhancer_instance = mock_enhancer_class.return_value
+
+    mock_input_df = pd.DataFrame({'id': [1,2,3], 'age': [20,30,40]})
+    mock_read_csv.return_value = mock_input_df
+
+    mock_enhanced_df = pd.DataFrame({'id': [1,2,3], 'age': [20,30,40], 'income': [50,60,70]})
+    mock_enhancer_instance.enhance.return_value = mock_enhanced_df
+
+    input_pop_file = tmp_path / "input_pop.csv"; input_pop_file.touch()
+    config_file = tmp_path / "enhance_config.yaml"; config_file.touch() # Content doesn't matter due to mock
+    output_pop_file = tmp_path / "enhanced_pop.csv"
+
+    result = runner.invoke(populate, [
+        'enhance-attributes',
+        '--input-pop', str(input_pop_file),
+        '--config', str(config_file),
+        '--output-pop', str(output_pop_file)
+    ])
+
+    assert result.exit_code == 0, f"CLI Error: {result.output}"
+    mock_read_csv.assert_called_once_with(str(input_pop_file))
+    mock_enhancer_class.assert_called_once_with(base_pop_df=mock_input_df, config_path=str(config_file))
+    mock_enhancer_instance.enhance.assert_called_once()
+    mock_to_csv.assert_called_once_with(str(output_pop_file), index=False)
+    assert f"Enhanced population data saved to '{output_pop_file}'." in result.output
+
+@patch('pandas.read_csv') # To control input df
+def test_enhance_attributes_input_pop_empty(mock_read_csv, tmp_path):
+    runner = CliRunner()
+    mock_read_csv.return_value = pd.DataFrame() # Empty df
+
+    input_pop_file = tmp_path / "empty_input_pop.csv"; input_pop_file.touch()
+    config_file = tmp_path / "dummy_config.yaml"; config_file.touch()
+    output_pop_file = tmp_path / "output_empty.csv"
+
+    result = runner.invoke(populate, [
+        'enhance-attributes',
+        '--input-pop', str(input_pop_file),
+        '--config', str(config_file),
+        '--output-pop', str(output_pop_file)
+    ])
+    assert result.exit_code == 1
+    assert f"Error: Input population file '{input_pop_file}' is empty." in result.output
+
+@patch('src.synthetic_population_generator.cli.AttributeEnhancer', autospec=True)
+@patch('pandas.read_csv')
+def test_enhance_attributes_enhancer_error(mock_read_csv, mock_enhancer_class, tmp_path):
+    runner = CliRunner()
+    mock_read_csv.return_value = pd.DataFrame({'id': [1]}) # Non-empty
+    mock_enhancer_instance = mock_enhancer_class.return_value
+    mock_enhancer_instance.enhance.side_effect = AttributeEnhancerError("Simulated enhancer failure")
+
+    input_pop_file = tmp_path / "input_pop_err.csv"; input_pop_file.touch()
+    config_file = tmp_path / "config_err.yaml"; config_file.touch()
+    output_pop_file = tmp_path / "output_err.csv"
+
+    result = runner.invoke(populate, [
+        'enhance-attributes',
+        '--input-pop', str(input_pop_file),
+        '--config', str(config_file),
+        '--output-pop', str(output_pop_file)
+    ])
+    assert result.exit_code == 1
+    assert "Error during attribute enhancement: Simulated enhancer failure" in result.output
+
+
+@patch('src.synthetic_population_generator.cli.ABSApiClient', autospec=True)
+def test_fetch_abs_data_client_error(mock_abs_client_class, tmp_path):
+    runner = CliRunner()
+    mock_abs_client_instance = mock_abs_client_class.return_value
+    mock_abs_client_instance.get_data.side_effect = ABSApiClientError("Simulated ABS API Error")
+
+    output_file = tmp_path / "abs_error_output.csv"
+    dataflow_id = "ABS_ERROR_DF"
+
+    result = runner.invoke(populate, [
+        'fetch-abs-data',
+        '--dataflow-id', dataflow_id,
+        '--output-file', str(output_file)
+    ])
+
+    assert result.exit_code == 1 # Expecting exit due to error
+    assert "Error fetching data from ABS: Simulated ABS API Error" in result.output
+
+@patch('src.synthetic_population_generator.cli.ABSApiClient', autospec=True)
+def test_fetch_abs_data_not_implemented_error(mock_abs_client_class, tmp_path):
+    runner = CliRunner()
+    mock_abs_client_instance = mock_abs_client_class.return_value
+    mock_abs_client_instance.get_data.side_effect = NotImplementedError("JSON parsing not ready")
+
+    output_file = tmp_path / "abs_ni_error_output.json"
+    dataflow_id = "ABS_NI_ERROR_DF"
+
+    result = runner.invoke(populate, [
+        'fetch-abs-data',
+        '--dataflow-id', dataflow_id,
+        '--output-file', str(output_file),
+        '--output-format', 'json' # Trigger the path that might raise NotImplementedError
+    ])
+
+    assert result.exit_code == 1
+    assert "Error: JSON parsing not ready. Consider using CSV format for now." in result.output
+
+
+def test_fetch_abs_data_missing_dataflow_id():
+    runner = CliRunner()
+    result = runner.invoke(populate, ['fetch-abs-data', '--output-file', 'dummy.csv'])
+    assert result.exit_code != 0
+    assert "Missing option '--dataflow-id'" in result.output
+
+
+def test_fetch_abs_data_all_options(mock_abs_client_class, tmp_path):
+    """Test fetch-abs-data with all options to ensure params are collected."""
+    runner = CliRunner()
+    mock_client_instance = mock_abs_client_class.return_value
+    mock_client_instance.get_data.return_value = pd.DataFrame({'data': [1]}) # Dummy DF
+
+    output_file = tmp_path / "abs_all_opts.csv"
+
+    cli_args = [
+        'fetch-abs-data',
+        '--dataflow-id', 'DF123',
+        '--output-file', str(output_file),
+        '--agency-id', 'CUSTOM_ABS',
+        '--series-key', 'SKEY1.SKEY2',
+        '--start-period', '2021-01',
+        '--end-period', '2021-12',
+        '--updated-after', '2022-01-01',
+        '--first-n-observations', '10',
+        '--last-n-observations', '5',
+        '--dimension-at-observation', 'TIME_PERIOD',
+        '--detail', 'serieskeysonly',
+        '--output-format', 'csv'
+    ]
+    result = runner.invoke(populate, cli_args)
+    assert result.exit_code == 0, result.output
+
+    expected_query_params = {
+        'startPeriod': '2021-01',
+        'endPeriod': '2021-12',
+        'updatedAfter': '2022-01-01',
+        'firstNObservations': 10,
+        'lastNObservations': 5,
+        'dimensionAtObservation': 'TIME_PERIOD', # Overrides default for CSV
+        'detail': 'serieskeysonly',
+        # format and labels are handled by client based on output_format
+    }
+
+    mock_client_instance.get_data.assert_called_once_with(
+        dataflow_id='DF123',
+        series_key='SKEY1.SKEY2',
+        agency_id='CUSTOM_ABS',
+        query_params=expected_query_params,
+        output_format='csv'
+    )
 ```

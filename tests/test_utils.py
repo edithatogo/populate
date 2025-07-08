@@ -473,4 +473,42 @@ def test_combine_dataframes_with_sort_and_different_cols(df1, df3_different_cols
 def test_combine_dataframes_ignore_index_false(df1, df2):
     combined = combine_dataframes([df1, df2], ignore_index=False)
     assert list(combined.index) == [0, 1, 0, 1]
+
+def test_combine_dataframes_with_source_column(df1, df2):
+    source_col_name = "source_idx"
+    combined = combine_dataframes([df1, df2], source_column_name=source_col_name)
+    assert len(combined) == 4
+    assert source_col_name in combined.columns
+    assert list(combined[source_col_name]) == [0, 0, 1, 1]
+    # Ensure original DFs are not modified
+    assert source_col_name not in df1.columns
+    assert source_col_name not in df2.columns
+
+def test_combine_dataframes_with_source_column_existing_col_warning(df1, caplog):
+    df1_copy = df1.copy()
+    source_col_name = "A" # Existing column name
+    df_other = pd.DataFrame({'C': [5,6]})
+
+    with caplog.at_level(logging.WARNING):
+        combined = combine_dataframes([df1_copy, df_other], source_column_name=source_col_name)
+
+    assert f"Source column '{source_col_name}' already exists in DataFrame at index 0. It will be overwritten." in caplog.text
+    assert list(combined[source_col_name]) == [0,0,1,1] # Check it was indeed overwritten with index
+
+def test_combine_dataframes_with_source_column_empty_dfs_list(caplog):
+    combined = combine_dataframes([], source_column_name="source")
+    assert combined.empty
+    assert "Input list of DataFrames is empty." in caplog.text # Ensure it still handles empty list
+
+def test_combine_dataframes_with_source_column_single_df(df1):
+    source_col_name = "origin"
+    combined = combine_dataframes([df1], source_column_name=source_col_name)
+    assert len(combined) == len(df1)
+    assert source_col_name in combined.columns
+    assert all(combined[source_col_name] == 0)
+
+def test_combine_dataframes_invalid_source_column_name(df1, df2):
+    with pytest.raises(ValueError, match="source_column_name must be a non-empty string if provided."):
+        combine_dataframes([df1, df2], source_column_name="") # Empty string
+    # None is acceptable (default), so no test for that raising error here.
 ```

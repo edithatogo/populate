@@ -132,6 +132,7 @@ This roadmap reflects a strategic pivot to prioritize Iterative Proportional Fit
 *   Direct parsing of StatsNZ OData `$metadata` to assist collection/field discovery (complex).
 *   Support for Multi-Table Synthesis (SDV multi-table models, or multi-level IPF).
 *   Advanced privacy-enhancing techniques.
+*   **Integrate Australian Bureau of Statistics (ABS) API:** Research and implement a client for the ABS Data API (https://data.api.abs.gov.au/rest/) to fetch relevant datasets. This will involve understanding their SDMX-based API, data formats (XML, JSON, CSV), and identifying useful datasets for population synthesis.
 
 This roadmap (V4) will be the guide for subsequent development.
 ```

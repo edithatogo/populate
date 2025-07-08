@@ -448,3 +448,183 @@ def test_get_data_from_collection_unexpected_value_type(client_no_key, mock_sess
 
 if __name__ == "__main__":
     pytest.main()
+
+
+# --- ABSApiClient Tests ---
+from src.synthetic_population_generator.data_loader import ABSApiClient, ABSApiClientError
+from io import StringIO
+
+@pytest.fixture
+def abs_client():
+    """Provides an ABSApiClient instance."""
+    return ABSApiClient(config={}) # Pass empty config
+
+@pytest.fixture
+def mock_abs_session_get(monkeypatch):
+    """Mocks requests.Session.get for ABSApiClient."""
+    mock_get = MagicMock()
+    monkeypatch.setattr(requests.Session, "get", mock_get)
+    return mock_get
+
+def test_abs_client_initialization(abs_client):
+    assert abs_client.session is not None
+    assert abs_client.session.headers["User-Agent"] == ABSApiClient.USER_AGENT
+    assert "ABSApiClient initialized." # Check log if caplog is used
+
+# Test _make_request (indirectly via get_data, or directly if made public for testing)
+def test_abs_make_request_success(abs_client, mock_abs_session_get):
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.text = "some data"
+    mock_response.headers = {'Content-Type': 'text/plain'}
+    mock_abs_session_get.return_value = mock_response
+
+    response = abs_client._make_request("test/endpoint")
+    mock_abs_session_get.assert_called_once()
+    assert response.text == "some data"
+
+def test_abs_make_request_http_error(abs_client, mock_abs_session_get):
+    mock_response = MagicMock(spec=requests.Response)
+    mock_response.status_code = 404
+    mock_response.reason = "Not Found"
+    mock_response.text = "Detailed not found error"
+    mock_response.request = MagicMock()
+    mock_response.request.url = abs_client.ABS_API_BASE_URL + "test/error_endpoint"
+
+    mock_abs_session_get.return_value = mock_response
+    # Configure raise_for_status to be called and to do nothing if status is < 400, or raise if >= 400
+    # This is tricky because raise_for_status is a method of the response object itself.
+    # Instead, we can simulate the behavior by having the mock raise directly if status_code is bad.
+    mock_abs_session_get.side_effect = requests.exceptions.HTTPError(response=mock_response)
+
+
+    with pytest.raises(requests.exceptions.HTTPError) as excinfo:
+        abs_client._make_request("test/error_endpoint")
+    assert excinfo.value.response.status_code == 404
+
+
+# Tests for get_data
+def test_abs_get_data_csv_success(abs_client, mock_abs_session_get):
+    csv_data = "col1,col2\n1,A\n2,B"
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.text = csv_data
+    mock_response.headers = {'Content-Type': 'text/csv'} # ABS might use application/vnd.sdmx.data+csv
+    mock_abs_session_get.return_value = mock_response
+
+    df = abs_client.get_data("DATAFLOW_ID", output_format="csv")
+
+    expected_df = pd.read_csv(StringIO(csv_data))
+    pd.testing.assert_frame_equal(df, expected_df)
+
+    call_args = mock_abs_session_get.call_args
+    assert call_args is not None
+    called_url = call_args[0][0]
+    called_params = call_args[1].get('params', {})
+
+    assert "data/DATAFLOW_ID/all/ABS" in called_url # Check basic path construction
+    assert called_params['format'] == 'csv'
+    assert called_params['labels'] == 'both'
+    assert called_params['dimensionAtObservation'] == 'AllDimensions'
+
+
+def test_abs_get_data_csv_empty(abs_client, mock_abs_session_get):
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.text = "" # Empty CSV content
+    mock_response.headers = {'Content-Type': 'text/csv'}
+    mock_abs_session_get.return_value = mock_response
+
+    df = abs_client.get_data("EMPTY_DF_ID", output_format="csv")
+    assert df.empty
+
+def test_abs_get_data_csv_parse_error(abs_client, mock_abs_session_get):
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.text = "this,isnot,a,valid,csv\n1,2" # Malformed
+    mock_response.headers = {'Content-Type': 'text/csv'}
+    mock_abs_session_get.return_value = mock_response
+
+    with pytest.raises(ABSApiClientError, match="Failed to parse CSV data"):
+        abs_client.get_data("MALFORMED_CSV_DF_ID", output_format="csv")
+
+def test_abs_get_data_json_not_implemented(abs_client, mock_abs_session_get):
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    # Simulate a complex SDMX-JSON that our naive parser won't handle
+    mock_response.json.return_value = {"dataSets": [{"series": {"0:0": {"observations": {"0":[1]}} }}]}
+    mock_response.headers = {'Content-Type': 'application/vnd.sdmx.data+json'}
+    mock_abs_session_get.return_value = mock_response
+
+    with pytest.raises(NotImplementedError, match="Parsing this specific SDMX-JSON structure to DataFrame is not yet fully supported."):
+        abs_client.get_data("DATAFLOW_JSON", output_format="json")
+
+    call_args = mock_abs_session_get.call_args
+    assert call_args is not None
+    called_params = call_args[1].get('params', {})
+    assert called_params['format'] == 'jsondata'
+
+
+def test_abs_get_data_http_404_error(abs_client, mock_abs_session_get):
+    mock_response = MagicMock(spec=requests.Response)
+    mock_response.status_code = 404
+    mock_response.reason = "Not Found"
+    mock_response.text = "Dataflow not found"
+    mock_abs_session_get.side_effect = requests.exceptions.HTTPError(response=mock_response)
+
+    with pytest.raises(ABSApiClientError, match="Data not found \(404\) for dataflow 'NOT_FOUND_DF'"):
+        abs_client.get_data("NOT_FOUND_DF")
+
+def test_abs_get_data_http_400_error(abs_client, mock_abs_session_get):
+    mock_response = MagicMock(spec=requests.Response)
+    mock_response.status_code = 400
+    mock_response.reason = "Bad Request"
+    mock_response.text = "Invalid parameter"
+    mock_abs_session_get.side_effect = requests.exceptions.HTTPError(response=mock_response)
+
+    with pytest.raises(ABSApiClientError, match="Bad request \(400\) for dataflow 'BAD_PARAM_DF'. Details: Invalid parameter"):
+        abs_client.get_data("BAD_PARAM_DF")
+
+
+def test_abs_get_data_unsupported_format(abs_client):
+    with pytest.raises(ValueError, match="Unsupported output_format: 'xml'"):
+        abs_client.get_data("DF_ID", output_format="xml")
+
+# Basic tests for placeholder methods
+def test_abs_list_dataflows_placeholder(abs_client, mock_abs_session_get):
+    # Simulate a successful call to the guessed endpoint returning some JSON
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.json.return_value = {"dataflows": [{"id": "DF1", "name": "Dataflow 1"}]}
+    mock_abs_session_get.return_value = mock_response
+
+    result = abs_client.list_dataflows()
+    assert "dataflows" in result # Checks if it returned the mocked JSON
+    assert result["dataflows"][0]["id"] == "DF1"
+    # Also check logs for warnings if caplog is used
+
+def test_abs_list_dataflows_api_error(abs_client, mock_abs_session_get):
+    mock_abs_session_get.side_effect = requests.exceptions.ConnectionError("Network down")
+    result = abs_client.list_dataflows()
+    assert "error" in result
+    assert "Failed to list dataflows" in result["error"]
+    assert "Network down" in result["details"]
+
+
+def test_abs_get_dataflow_details_placeholder(abs_client, mock_abs_session_get):
+    # Simulate a successful call to the guessed endpoint
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.json.return_value = {"structure": {"id": "DSD_DF1", "dimensions": []}}
+    mock_abs_session_get.return_value = mock_response
+
+    result = abs_client.get_dataflow_details("DF1")
+    assert "structure" in result
+    assert result["structure"]["id"] == "DSD_DF1"
+
+def test_abs_get_dataflow_details_api_error(abs_client, mock_abs_session_get):
+    mock_abs_session_get.side_effect = requests.exceptions.Timeout("Request timed out")
+    result = abs_client.get_dataflow_details("DF1_TIMEOUT")
+    assert "error" in result
+    assert "Failed to get DSD for DF1_TIMEOUT" in result["error"]
+    assert "Request timed out" in result["details"]

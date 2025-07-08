@@ -54,6 +54,60 @@ If an `api_key` is provided directly, it takes precedence over the one in `confi
         *   `ValueError`: If `collection_name` is not provided, or if the OData response format is unexpected (e.g., 'value' field is not a list).
         *   `requests.exceptions.HTTPError`: If an API request fails (e.g., 404 if collection not found, 401/403 for auth issues, 500 for server errors).
 
+### Class `ABSApiClient`
+
+```python
+ABSApiClient(config: dict = None)
+```
+
+Client for interacting with the Australian Bureau of Statistics (ABS) Data API.
+The ABS Data API is SDMX 2.1 compliant and does not require an API key for access.
+API User Guide: [https://www.abs.gov.au/about/data-services/application-programming-interfaces-apis/data-api-user-guide](https://www.abs.gov.au/about/data-services/application-programming-interfaces-apis/data-api-user-guide)
+
+**Parameters:**
+
+*   `config` (dict, optional): Application configuration dictionary. Can be used for future settings like default request timeout or proxy configurations. Defaults to `None`.
+
+**Attributes:**
+
+*   `ABS_API_BASE_URL` (str): The base URL for the ABS REST API (`https://data.api.abs.gov.au/rest/`).
+*   `session` (requests.Session): The session object used for making requests, configured with a User-Agent.
+
+**Methods:**
+
+*   `get_data(dataflow_id: str, series_key: str = "all", agency_id: str = "ABS", query_params: dict = None, output_format: str = "csv") -> pd.DataFrame`
+    *   Fetches data for a given dataflow from the ABS API.
+    *   The primary method for data retrieval, designed to return a pandas DataFrame.
+    *   **Parameters:**
+        *   `dataflow_id` (str): The ID of the dataflow (e.g., "ABS_ANNUAL_ERP_ASGS2021"). Users typically find this from the ABS website.
+        *   `series_key` (str, optional): The SDMX series key for filtering dimensions (e.g., "AUS.MALE.15-19" or "all"). Defaults to "all". Constructing valid series keys requires understanding the specific dataflow's structure (dimensions and their codes).
+        *   `agency_id` (str, optional): The agency ID, part of the SDMX REST URL structure (providerRef). Defaults to "ABS".
+        *   `query_params` (dict, optional): Other URL query parameters supported by the ABS API, such as `startPeriod`, `endPeriod`, `updatedAfter`, `firstNObservations`, `lastNObservations`, `dimensionAtObservation`, `detail`.
+        *   `output_format` (str, optional): Desired output format. Currently supports "csv" (recommended and default) and "json".
+    *   **Returns:** `pd.DataFrame` containing the fetched data. For "csv" format, this is directly parsed. For "json", parsing is currently basic and might raise `NotImplementedError` for complex SDMX-JSON structures; CSV is preferred.
+    *   **Raises:**
+        *   `ValueError`: If an unsupported `output_format` is requested.
+        *   `ABSApiClientError`: For various API interaction or data parsing issues (e.g., HTTP errors, data not found, CSV/JSON parsing failures).
+        *   `NotImplementedError`: If `output_format="json"` is used and the SDMX-JSON structure cannot be simply converted to a DataFrame by the current basic implementation.
+
+*   `list_dataflows(agency_id: str = "ABS", resource_id: str = "all", version: str = "latest", params: dict = None) -> dict`
+    *   **(Placeholder/Experimental)** Attempts to list available dataflows from the ABS API by querying a standard SDMX `/dataflow/...` endpoint.
+    *   The success and structure of the response depend heavily on the ABS API's specific implementation of this SDMX feature. Full parsing of SDMX StructureMessages is complex.
+    *   Users are generally advised to discover dataflow IDs from the ABS website.
+    *   **Returns:** `dict` containing the parsed JSON response if successful, or an error dictionary.
+
+*   `get_dataflow_details(dataflow_id: str, agency_id: str = "ABS", version: str = "latest", params: dict = None) -> dict`
+    *   **(Placeholder/Experimental)** Fetches the Data Structure Definition (DSD) for a given dataflow by querying a standard SDMX `/datastructure/...` endpoint.
+    *   Parsing the full DSD to extract a user-friendly summary of dimensions, codes, and measures is highly complex and not fully implemented. This method currently returns the raw JSON response or an error dictionary.
+    *   Users should refer to the ABS website or data exploration tools to understand dataflow structures.
+    *   **Returns:** `dict` containing the parsed JSON DSD response if successful, or an error dictionary.
+
+### Exception `ABSApiClientError`
+```python
+ABSApiClientError
+```
+Custom exception raised for errors specific to `ABSApiClient` operations.
+
 ---
 
 ## `src.synthetic_population_generator.population_generator`
@@ -165,23 +219,70 @@ The default configuration structure is:
 filter_dataframe(df: pd.DataFrame, conditions: dict) -> pd.DataFrame
 ```
 
-Filters a Pandas DataFrame based on a dictionary of conditions.
+Filters a Pandas DataFrame according to specified column conditions.
 
-**Args:**
+Each key in the `conditions` dictionary represents a column name, and its associated
+value defines the filter for that column. All conditions for different columns
+are applied using AND logic (i.e., a row must satisfy all specified column conditions
+to be included in the result).
+
+Supports:
+- Exact value matching: `{"column_name": "exact_value"}`
+- Inclusion in a list (OR logic for values within that column): `{"column_name": ["value1", "value2"]}`
+- Comparison operators: `{"column_name": [operator_string, value]}`
+    Supported `operator_string`s: `">", "<", ">=", "<=", "==", "!="`.
+
+Example for range filtering on a column (e.g., 18 <= age <= 65):
+While this function doesn't directly parse a single "range" operator, you can achieve
+this by providing two separate conditions for the same column if your input `conditions`
+dictionary is built that way (e.g. `{"age_min_cond": [">=", 18], "age_max_cond": ["<=", 65]}` where both keys map to the 'age' column if processed before this function, or this function is called sequentially), or by applying the function sequentially if using it programmatically. The `populate filter-data` CLI command currently processes conditions as provided in the JSON; for ranges on the same column, this often means two separate filter steps or a JSON where keys imply sequential application if `filter_dataframe` were to be called multiple times by the CLI for such a structure.
+
+The function returns a new DataFrame containing only rows that satisfy all provided conditions.
+
+**Parameters:**
 *   `df` (pd.DataFrame): The DataFrame to filter.
-*   `conditions` (dict): A dictionary where keys are column names and values define the filter.
-    Supported condition formats for values:
-    *   Exact match: `"exact_value"`  (e.g., `{"country": "NZ"}`)
-    *   List of exact matches (OR logic): `["value1", "value2"]` (e.g., `{"region": ["Auckland", "Wellington"]}`)
-    *   Comparison: `[operator_string, value]` (e.g., `{"age": [">", 18], "income": ["<=", 50000]}`)
-        Supported operators: `">", "<", ">=", "<=", "==", "!="`.
+*   `conditions` (dict): Dictionary mapping column names to filter criteria as described above.
 
 **Returns:**
 *   `pd.DataFrame`: The filtered DataFrame.
 
 **Raises:**
-*   `ValueError`: If a column in conditions is not in the DataFrame or an invalid operator is used (though operator validation is currently basic).
-*   `TypeError`: If `df` is not a DataFrame or `conditions` is not a dictionary. Pandas may also raise `TypeError` for incompatible data type comparisons.
+*   `ValueError`: If a specified column does not exist or an invalid operator is used.
+*   `TypeError`: If input types are incorrect or a comparison is attempted on an unsupported data type.
+
+
+### Function `combine_dataframes`
+```python
+combine_dataframes(dfs: list[pd.DataFrame],
+                   ignore_index: bool = True,
+                   sort: bool = False,
+                   source_column_name: str = None) -> pd.DataFrame
+```
+Concatenates a list of Pandas DataFrames into a single DataFrame.
+Optionally adds a source identifier column.
+
+The function uses `pandas.concat`. If DataFrames have different columns, by default,
+`pandas.concat` will include all columns from all DataFrames, filling missing values
+with `NaN` (this is equivalent to an outer join on the columns).
+
+If the input list of DataFrames is empty, this function returns an empty DataFrame.
+It raises a TypeError if any element in the input list is not a Pandas DataFrame.
+
+**Parameters:**
+*   `dfs` (list[pd.DataFrame]): List of DataFrames to concatenate.
+*   `ignore_index` (bool): If True, the index of the resulting DataFrame will be reset to
+                            0, 1, ..., n-1. Defaults to True.
+*   `sort` (bool): If True, sorts the columns of the resulting DataFrame if they are not already
+                    aligned (i.e., if a union of columns is performed). Defaults to False,
+                    which preserves the order of columns as they appear.
+*   `source_column_name` (str, optional): If provided, a new column with this name will be
+                                           added to the output DataFrame. For each original DataFrame
+                                           in the input list `dfs`, this column will be populated
+                                           with the 0-based index of that DataFrame in the list.
+                                           Defaults to None (no source column added).
+
+**Returns:**
+*   `pd.DataFrame`: The concatenated DataFrame, optionally with a source identifier column.
 
 ---
 ## `src.synthetic_population_generator.ipf_synthesizer`
@@ -236,9 +337,10 @@ to match aggregate constraint totals.
                                                the weights will sum to the total of the first
                                                constraint table. Defaults to `None`.
 *   `config` (dict, optional): A configuration dictionary, typically from `config.yaml`.
-                                 If provided, `max_iterations` and `tolerance` can be sourced
-                                 from `config['ipf_synthesizer']` if not given as direct arguments.
-                                 Direct arguments take precedence. Defaults to `None`.
+                                 If provided, `max_iterations`, `tolerance`, and `total_population_target`
+                                 can be sourced from `config['ipf_synthesizer']` if not given as
+                                 direct arguments. Direct arguments take precedence over config values,
+                                 which take precedence over hardcoded defaults. Defaults to `None`.
 
 
 **Attributes:**
@@ -343,6 +445,119 @@ Compares specified columns between two DataFrames and returns a dictionary of me
     The `type` key indicates the determined type for comparison or the status of the column's presence.
     `df1_metrics` and `df2_metrics` contain the statistical summaries for the column from each DataFrame,
     or an error message if the column is missing, not comparable, or an error occurred during metric calculation.
+
+---
+
+## `src.synthetic_population_generator.evaluation`
+
+This module provides tools for evaluating the quality of synthetic data against real data,
+leveraging the SDV library's evaluation metrics and reports. It supports overall
+dataset evaluation as well as targeted evaluation of specific cohorts.
+
+### Function `generate_evaluation_report`
+
+```python
+generate_evaluation_report(
+    real_df: pd.DataFrame,
+    synthetic_df: pd.DataFrame,
+    sdv_metadata_path: str = None,
+    cohort_definitions_path: str = None,
+    report_html_path: str = None,
+    output_json_metrics_path: str = None
+) -> dict
+```
+
+Generates a comprehensive evaluation comparing synthetic data to real data.
+It can produce an HTML report (currently placeholder), a JSON file with detailed metrics,
+and can perform evaluations on specified cohorts.
+
+**Parameters:**
+
+*   `real_df` (pd.DataFrame): DataFrame containing the real (ground truth) data.
+*   `synthetic_df` (pd.DataFrame): DataFrame containing the synthetic data to be evaluated.
+*   `sdv_metadata_path` (str, optional): Path to an SDV metadata JSON file. If not provided,
+                                       metadata will be auto-detected from `real_df`.
+*   `cohort_definitions_path` (str, optional): Path to a JSON file defining cohorts for
+                                             targeted evaluation. The JSON should be a dictionary
+                                             where keys are cohort names and values are filter
+                                             condition dictionaries compatible with
+                                             `utils.filter_dataframe`.
+*   `report_html_path` (str, optional): Path to save the generated HTML report.
+                                        (Note: Full HTML report generation with plots is currently
+                                        a placeholder; a basic HTML file with JSON dump of metrics
+                                        will be created).
+*   `output_json_metrics_path` (str, optional): Path to save detailed evaluation metrics
+                                               as a JSON file.
+
+**Returns:**
+
+*   `dict`: A summary dictionary containing key overall quality metrics from the full dataset
+            evaluation (e.g., `{"overall_quality_score": 0.85}`). If cohort evaluations
+            are performed, it may also include counts of evaluated/skipped/errored cohorts.
+            If no file output paths (`report_html_path`, `output_json_metrics_path`) are
+            provided, this summary is intended for console display by the CLI.
+
+**Raises:**
+
+*   `EvaluationError`: If critical issues occur during the evaluation process, such as
+                       empty input data or failure to load essential configuration.
+*   `FileNotFoundError`: If specified file paths (e.g., for metadata or cohort definitions)
+                         are not found.
+*   `json.JSONDecodeError`: If cohort definition file is not valid JSON.
+
+### Exception `EvaluationError`
+```python
+EvaluationError
+```
+Custom exception raised for errors specific to the evaluation module.
+
+
+---
+
+## `src.synthetic_population_generator.attribute_enhancer`
+
+This module provides tools for enhancing an existing population dataset by synthesizing
+additional attributes or re-synthesizing existing ones using SDV models.
+
+### Class `AttributeEnhancer`
+
+```python
+AttributeEnhancer(base_pop_df: pd.DataFrame, config_path: str)
+```
+
+Orchestrates the attribute enhancement process. It takes a base population DataFrame
+and a YAML configuration file that specifies which columns to use for fitting an
+SDV model, which new or existing columns to synthesize, and the SDV model settings.
+
+**Parameters:**
+
+*   `base_pop_df` (pd.DataFrame): The base population DataFrame to be enhanced.
+*   `config_path` (str): Path to the YAML configuration file. The YAML file should define:
+    *   `base_columns_for_fitting` (list): Columns from `base_pop_df` to train the SDV model.
+    *   `columns_to_synthesize` (list of dicts): Each dict defines a column to synthesize,
+        including `name` (str), `sdtype` (str), and optional `parameters` (dict) for SDV metadata hints
+        (e.g., `{"subtype": "integer", "min": 0}`).
+    *   `sdv_model_settings` (dict): Contains `model_name` (str) for the SDV model and
+        `model_kwargs` (dict) for the SDV model's constructor.
+
+**Methods:**
+
+*   `enhance() -> pd.DataFrame`
+    *   Performs the attribute enhancement.
+    *   It fits an SDV model (specified in the config) on the `base_columns_for_fitting`
+        from the input `base_pop_df`.
+    *   It then samples a new dataset of the same length as `base_pop_df`.
+    *   Columns specified in `columns_to_synthesize` are taken from this new sample and
+        are used to overwrite existing columns or add new columns to the original `base_pop_df`.
+    *   **Returns:** `pd.DataFrame` - The enhanced population DataFrame with new/overwritten attributes.
+    *   **Raises:** `AttributeEnhancerError` if configuration is invalid, file operations fail,
+                    or SDV model fitting/sampling fails.
+
+### Exception `AttributeEnhancerError`
+```python
+AttributeEnhancerError
+```
+Custom exception raised for errors specific to `AttributeEnhancer` operations.
 
 ---
 

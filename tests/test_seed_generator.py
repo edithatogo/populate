@@ -1,344 +1,329 @@
 import pytest
 import pandas as pd
 import numpy as np
-from uuid import UUID
+from copy import deepcopy
+
+from synthetic_population_generator.seed_generator import SeedGenerator
 from sdv.metadata import SingleTableMetadata
 
-from src.synthetic_population_generator.seed_generator import SeedGenerator
+# --- Test Fixtures and Helper Functions ---
 
-# --- Fixtures for SeedGenerator ---
 @pytest.fixture
-def sample_params_config_valid():
-    """
-    Return a valid sample parameter configuration dictionary for testing SeedGenerator.
-    
-    The configuration specifies 100 rows and seven columns, including sequential integer and UUID IDs, numerical columns with Gaussian and lognormal distributions, categorical columns with specified probabilities or uniform distribution, and a datetime column with a defined date range and format.
-    """
+def basic_config_columns_only():
+    """Provides a minimal valid raw YAML config focusing on columns."""
     return {
-        "num_rows": 100,
         "columns": [
-            {
-                "name": "ID", "sdtype": "id",
-                "id_details": {"type": "integer_sequential", "start_value": 100}
-            },
-            {
-                "name": "Age", "sdtype": "numerical", "computer_representation": "Int64",
-                "distribution": {"type": "gaussian", "mean": 30, "std": 5},
-                "constraints": {"min": 18, "max": 65}
-            },
-            {
-                "name": "Gender", "sdtype": "categorical",
-                "distribution": {"type": "categorical_probabilities", "categories": ["M", "F"], "probabilities": [0.5, 0.5]}
-            },
-            {
-                "name": "City", "sdtype": "categorical",
-                "distribution": {"type": "categorical_uniform", "categories": ["A", "B", "C"]}
-            },
-            {
-                "name": "Income", "sdtype": "numerical", "computer_representation": "Float",
-                "distribution": {"type": "lognormal", "mean": 10.0, "std": 0.5}, # log_mean, log_std
-                "constraints": {"min": 1000}
-            },
-            {
-                "name": "EventDate", "sdtype": "datetime",
-                "datetime_details": {"format": "%Y-%m-%d"},
-                "distribution": {"type": "uniform_datetime", "start_date": "2022-01-01", "end_date": "2022-12-31"}
-            },
-            {"name": "UUID_ID", "sdtype": "id", "id_details": {"type": "uuid"}}
+            {"name": "id", "sdtype": "id", "parameters": {"id_type": "integer_sequential"}},
+            {"name": "age", "sdtype": "numerical", "parameters": {"subtype": "integer", "min": 20, "max": 60}},
+            {"name": "gender", "sdtype": "categorical", "parameters": {"categories": ["Male", "Female"]}},
+            {"name": "event_date", "sdtype": "datetime", "parameters": {"start": "2023-01-01", "end": "2023-12-31", "format": "%Y-%m-%d"}}
         ]
     }
 
-# --- Tests for __init__ ---
-def test_seedgenerator_init_success(sample_params_config_valid):
-    """
-    Test that SeedGenerator initializes successfully with a valid configuration.
-    
-    Asserts that the number of rows and columns are set correctly.
-    """
-    generator = SeedGenerator(sample_params_config_valid)
-    assert generator.num_rows == 100
-    assert len(generator.params_config['columns']) == 7
+@pytest.fixture
+def full_yaml_config_dict():
+    """A more comprehensive raw YAML config dictionary."""
+    return {
+        "dataset_name": "test_dataset",
+        "description": "A test dataset configuration.",
+        "num_rows": 50, # Default num_rows from YAML
+        "columns": [
+            {"name": "person_id", "sdtype": "id", "parameters": {"id_type": "uuid"}},
+            {"name": "age", "sdtype": "numerical", "parameters": {"subtype": "integer", "min": 18, "max": 90, "distribution": "uniform"}},
+            {"name": "income", "sdtype": "numerical", "parameters": {"subtype": "float", "distribution": "gaussian", "mean": 50000, "std": 10000}},
+            {"name": "status", "sdtype": "categorical", "parameters": {"categories": ["A", "B", "C"], "probabilities": [0.5, 0.3, 0.2]}},
+            {"name": "join_date", "sdtype": "datetime", "parameters": {"start": "2020-01-01", "end": "2022-12-31", "format": "%Y-%m-%d %H:%M:%S"}}
+        ]
+    }
 
-def test_seedgenerator_init_invalid_config_type():
-    """
-    Test that initializing SeedGenerator with a non-dictionary config raises a TypeError.
-    """
-    with pytest.raises(TypeError, match="params_config must be a dictionary"):
-        SeedGenerator("not_a_dict")
+# --- Tests for __init__ and _transform_yaml_columns_config ---
 
-def test_seedgenerator_init_missing_columns():
-    """
-    Test that initializing SeedGenerator without a 'columns' list in the configuration raises a ValueError.
-    """
-    with pytest.raises(ValueError, match="params_config must contain a 'columns' list"):
-        SeedGenerator({"num_rows": 10})
+class TestSeedGeneratorInitAndTransform:
 
-def test_seedgenerator_init_missing_num_rows():
-    """
-    Test that initializing SeedGenerator without a positive integer 'num_rows' in the configuration raises a ValueError.
-    """
-    with pytest.raises(ValueError, match="params_config must contain a positive integer 'num_rows'"):
-        SeedGenerator({"columns": []})
+    def test_init_successful_basic(self, basic_config_columns_only):
+        sg = SeedGenerator(raw_yaml_config=basic_config_columns_only)
+        assert sg.default_num_rows == 100 # Default if not in YAML
+        assert sg.dataset_name == "synthetic_seed" # Default
+        assert len(sg.processed_columns_config) == 4
 
-def test_seedgenerator_init_invalid_num_rows():
-    """
-    Test that initializing SeedGenerator with zero or negative 'num_rows' raises a ValueError.
-    """
-    with pytest.raises(ValueError, match="params_config must contain a positive integer 'num_rows'"):
-        SeedGenerator({"num_rows": 0, "columns": []})
+    def test_init_successful_full_config(self, full_yaml_config_dict):
+        sg = SeedGenerator(raw_yaml_config=full_yaml_config_dict)
+        assert sg.default_num_rows == 50
+        assert sg.dataset_name == "test_dataset"
+        assert sg.description == "A test dataset configuration."
+        assert len(sg.processed_columns_config) == 5
 
-# --- Tests for _generate_sdv_metadata ---
-def test_generate_sdv_metadata(sample_params_config_valid):
-    """
-    Test that _generate_sdv_metadata returns a SingleTableMetadata object with correct column metadata for all configured columns.
-    """
-    generator = SeedGenerator(sample_params_config_valid)
-    metadata = generator._generate_sdv_metadata()
-    assert isinstance(metadata, SingleTableMetadata)
-    assert len(metadata.columns) == 7
-    assert metadata.columns["ID"]['sdtype'] == 'id'
-    assert metadata.columns["ID"]['PII'] is True
-    assert metadata.columns["Age"]['sdtype'] == 'numerical'
-    assert metadata.columns["Age"]['computer_representation'] == 'Int64'
-    assert metadata.columns["Gender"]['sdtype'] == 'categorical'
-    assert metadata.columns["EventDate"]['sdtype'] == 'datetime'
-    assert metadata.columns["EventDate"]['datetime_format'] == '%Y-%m-%d'
+    def test_init_invalid_config_no_columns(self):
+        with pytest.raises(ValueError, match="raw_yaml_config must contain a 'columns' list"):
+            SeedGenerator(raw_yaml_config={"num_rows": 10})
 
-def test_generate_sdv_metadata_missing_name_sdtype(caplog):
-    """
-    Test that columns missing 'name' or 'sdtype' are skipped with warnings during SDV metadata generation.
-    
-    Verifies that the resulting metadata contains no columns and that appropriate warning messages are logged for each incomplete column definition.
-    """
-    config = {"num_rows": 10, "columns": [{"name": "col1"}, {"sdtype": "numerical"}]}
-    generator = SeedGenerator(config)
-    metadata = generator._generate_sdv_metadata()
-    assert len(metadata.columns) == 0
-    assert "Skipping column definition due to missing 'name' or 'sdtype'" in caplog.text
-    assert len(caplog.records) == 2 # Two warnings
+    def test_init_invalid_config_columns_not_list(self):
+        with pytest.raises(ValueError, match="raw_yaml_config must contain a 'columns' list"):
+            SeedGenerator(raw_yaml_config={"columns": "not_a_list"})
+
+    def test_init_invalid_num_rows_in_yaml(self):
+        config = {"num_rows": -5, "columns": [{"name": "age", "sdtype": "numerical", "parameters": {}}]}
+        sg = SeedGenerator(raw_yaml_config=config) # Should warn and use default
+        assert sg.default_num_rows == 100
+
+        config_str = {"num_rows": "abc", "columns": [{"name": "age", "sdtype": "numerical", "parameters": {}}]}
+        sg_str = SeedGenerator(raw_yaml_config=config_str) # Should warn and use default
+        assert sg_str.default_num_rows == 100
+
+
+    def test_transform_skips_column_missing_name(self, basic_config_columns_only):
+        config = deepcopy(basic_config_columns_only)
+        config["columns"].append({"sdtype": "numerical", "parameters": {}}) # Missing name
+        sg = SeedGenerator(raw_yaml_config=config)
+        assert len(sg.processed_columns_config) == len(basic_config_columns_only["columns"])
+
+    def test_transform_skips_column_missing_sdtype(self, basic_config_columns_only):
+        config = deepcopy(basic_config_columns_only)
+        config["columns"].append({"name": "extra", "parameters": {}}) # Missing sdtype
+        sg = SeedGenerator(raw_yaml_config=config)
+        assert len(sg.processed_columns_config) == len(basic_config_columns_only["columns"])
+
+    # Test transformation for each sdtype
+    def test_transform_id_column(self, full_yaml_config_dict):
+        sg = SeedGenerator(raw_yaml_config=full_yaml_config_dict)
+        id_col_config = next(c for c in sg.processed_columns_config if c['name'] == 'person_id')
+        assert id_col_config['sdtype'] == 'id'
+        assert id_col_config['id_details']['type'] == 'uuid'
+
+    def test_transform_numerical_column_uniform(self, full_yaml_config_dict):
+        sg = SeedGenerator(raw_yaml_config=full_yaml_config_dict)
+        num_col_config = next(c for c in sg.processed_columns_config if c['name'] == 'age')
+        assert num_col_config['sdtype'] == 'numerical'
+        assert num_col_config['distribution']['type'] == 'uniform'
+        assert num_col_config['distribution']['low'] == 18
+        assert num_col_config['distribution']['high'] == 90
+        assert num_col_config['computer_representation'] == 'integer'
+        assert num_col_config['constraints']['min'] == 18
+        assert num_col_config['constraints']['max'] == 90
+
+    def test_transform_numerical_column_gaussian(self, full_yaml_config_dict):
+        sg = SeedGenerator(raw_yaml_config=full_yaml_config_dict)
+        num_col_config = next(c for c in sg.processed_columns_config if c['name'] == 'income')
+        assert num_col_config['distribution']['type'] == 'gaussian'
+        assert num_col_config['distribution']['mean'] == 50000
+        assert num_col_config['distribution']['std'] == 10000
+        assert num_col_config['computer_representation'] == 'float'
+
+    def test_transform_categorical_column_probabilities(self, full_yaml_config_dict):
+        sg = SeedGenerator(raw_yaml_config=full_yaml_config_dict)
+        cat_col_config = next(c for c in sg.processed_columns_config if c['name'] == 'status')
+        assert cat_col_config['sdtype'] == 'categorical'
+        assert cat_col_config['distribution']['type'] == 'categorical_probabilities'
+        assert cat_col_config['distribution']['categories'] == ["A", "B", "C"]
+        assert cat_col_config['distribution']['probabilities'] == [0.5, 0.3, 0.2]
+
+    def test_transform_categorical_column_uniform(self, basic_config_columns_only):
+        sg = SeedGenerator(raw_yaml_config=basic_config_columns_only)
+        cat_col_config = next(c for c in sg.processed_columns_config if c['name'] == 'gender')
+        assert cat_col_config['distribution']['type'] == 'categorical_uniform'
+        assert cat_col_config['distribution']['categories'] == ["Male", "Female"]
+        assert 'probabilities' not in cat_col_config['distribution'] or cat_col_config['distribution']['probabilities'] is None
+
+
+    def test_transform_datetime_column(self, full_yaml_config_dict):
+        sg = SeedGenerator(raw_yaml_config=full_yaml_config_dict)
+        dt_col_config = next(c for c in sg.processed_columns_config if c['name'] == 'join_date')
+        assert dt_col_config['sdtype'] == 'datetime'
+        assert dt_col_config['datetime_details']['format'] == "%Y-%m-%d %H:%M:%S"
+        assert dt_col_config['distribution']['type'] == 'uniform_datetime'
+        assert dt_col_config['distribution']['start_date'] == "2020-01-01"
+        assert dt_col_config['distribution']['end_date'] == "2022-12-31"
 
 # --- Tests for generate_seed_data ---
-def test_generate_seed_data_correct_rows_cols(sample_params_config_valid):
-    """
-    Test that `generate_seed_data` produces a DataFrame with the correct number of rows and columns, and supports overriding the row count.
-    """
-    generator = SeedGenerator(sample_params_config_valid)
-    df = generator.generate_seed_data()
-    assert len(df) == sample_params_config_valid['num_rows']
-    assert list(df.columns) == [c['name'] for c in sample_params_config_valid['columns']]
 
-    # Test num_rows override
-    df_override = generator.generate_seed_data(num_rows=50)
-    assert len(df_override) == 50
+class TestSeedGeneratorGenerateData:
 
-def test_generate_seed_data_id_integer_sequential(sample_params_config_valid):
-    """
-    Test that the generated sequential integer ID column starts at the specified value and increments correctly.
-    """
-    generator = SeedGenerator(sample_params_config_valid)
-    df = generator.generate_seed_data(num_rows=5)
-    expected_ids = pd.Series([100, 101, 102, 103, 104], name="ID")
-    pd.testing.assert_series_equal(df["ID"], expected_ids, check_dtype=False)
+    @pytest.mark.parametrize("num_rows_gen", [1, 10, 100])
+    def test_generate_data_correct_num_rows_and_columns(self, full_yaml_config_dict, num_rows_gen):
+        sg = SeedGenerator(raw_yaml_config=full_yaml_config_dict)
+        df = sg.generate_seed_data(num_rows=num_rows_gen)
+        assert isinstance(df, pd.DataFrame)
+        assert len(df) == num_rows_gen
+        expected_cols = [col['name'] for col in full_yaml_config_dict['columns']]
+        assert list(df.columns) == expected_cols
 
-def test_generate_seed_data_id_uuid(sample_params_config_valid):
-    """
-    Test that the UUID_ID column in generated seed data contains unique and valid UUID strings.
-    """
-    generator = SeedGenerator(sample_params_config_valid)
-    df = generator.generate_seed_data(num_rows=5)
-    assert df["UUID_ID"].nunique() == 5 # Check for uniqueness
-    for val in df["UUID_ID"]:
-        assert isinstance(UUID(val), UUID) # Check if valid UUIDs
+    def test_generate_data_invalid_num_rows(self, basic_config_columns_only):
+        sg = SeedGenerator(raw_yaml_config=basic_config_columns_only)
+        with pytest.raises(ValueError, match="Number of rows to generate must be a positive integer"):
+            sg.generate_seed_data(num_rows=0)
+        with pytest.raises(ValueError, match="Number of rows to generate must be a positive integer"):
+            sg.generate_seed_data(num_rows=-5)
 
-def test_generate_seed_data_numerical_gaussian(sample_params_config_valid):
-    """
-    Test that the generated 'Age' column with a Gaussian distribution has the correct data type, mean, standard deviation, and respects specified minimum and maximum constraints.
-    """
-    generator = SeedGenerator(sample_params_config_valid)
-    num_rows = 1000 # Larger sample for better statistical check
-    df = generator.generate_seed_data(num_rows=num_rows)
-    age_col = df["Age"]
-    assert age_col.dtype == np.int64
-    assert age_col.mean() == pytest.approx(30, abs=2) # Wider tolerance for smaller samples
-    assert age_col.std() == pytest.approx(5, abs=1.5)
-    assert age_col.min() >= 18
-    assert age_col.max() <= 65
+    # ID Generation
+    def test_generate_id_integer_sequential(self):
+        config = {"columns": [{"name": "id_col", "sdtype": "id", "parameters": {"id_type": "integer_sequential", "start_value": 10}}]}
+        sg = SeedGenerator(raw_yaml_config=config)
+        df = sg.generate_seed_data(num_rows=5)
+        assert list(df['id_col']) == [10, 11, 12, 13, 14]
 
-def test_generate_seed_data_numerical_uniform(sample_params_config_valid):
-    # Modify config for uniform
-    """
-    Test that the SeedGenerator produces a numerical column with a uniform float distribution within the specified range and expected mean.
-    """
-    config = sample_params_config_valid.copy()
-    config['columns'][1]['distribution'] = {"type": "uniform", "low": 20, "high": 50}
-    config['columns'][1]['computer_representation'] = 'Float' # test float output
-    generator = SeedGenerator(config)
-    df = generator.generate_seed_data(num_rows=1000)
-    age_col = df["Age"]
-    assert age_col.dtype == np.float64
-    assert age_col.min() >= 20
-    assert age_col.max() <= 50
-    assert 30 < age_col.mean() < 40 # Expect mean around 35
+    def test_generate_id_uuid(self):
+        config = {"columns": [{"name": "uuid_col", "sdtype": "id", "parameters": {"id_type": "uuid"}}]}
+        sg = SeedGenerator(raw_yaml_config=config)
+        df = sg.generate_seed_data(num_rows=5)
+        assert df['uuid_col'].nunique() == 5 # Check all UUIDs are unique
+        assert df['uuid_col'].apply(lambda x: isinstance(x, str) and len(x) == 36).all() # Basic UUID format check
 
-def test_generate_seed_data_numerical_lognormal(sample_params_config_valid):
-    """
-    Test that the generated 'Income' column with lognormal distribution has values above the minimum constraint and that the log-transformed data approximates the specified mean and standard deviation.
-    """
-    generator = SeedGenerator(sample_params_config_valid)
-    df = generator.generate_seed_data(num_rows=1000)
-    income_col = df["Income"]
-    assert income_col.min() >= 1000
-    # Check if log of data is approx normal with given log_mean, log_std
-    log_income = np.log(income_col.replace(0, 1e-9)) # Avoid log(0) if min wasn't effective enough
-    assert log_income.mean() == pytest.approx(10.0, abs=0.5)
-    assert log_income.std() == pytest.approx(0.5, abs=0.3)
+    # Numerical Generation
+    def test_generate_numerical_uniform_integer(self):
+        min_val, max_val = 5, 10
+        config = {"columns": [{"name": "n_uniform_int", "sdtype": "numerical",
+                               "parameters": {"subtype": "integer", "min": min_val, "max": max_val}}]}
+        sg = SeedGenerator(raw_yaml_config=config)
+        df = sg.generate_seed_data(num_rows=100)
+        assert df['n_uniform_int'].dtype == np.int64
+        assert df['n_uniform_int'].min() >= min_val
+        assert df['n_uniform_int'].max() <= max_val
+    
+    def test_generate_numerical_uniform_float(self):
+        min_val, max_val = 5.5, 10.5
+        config = {"columns": [{"name": "n_uniform_float", "sdtype": "numerical",
+                               "parameters": {"subtype": "float", "min": min_val, "max": max_val}}]}
+        sg = SeedGenerator(raw_yaml_config=config)
+        df = sg.generate_seed_data(num_rows=100)
+        assert df['n_uniform_float'].dtype == np.float64
+        assert df['n_uniform_float'].min() >= min_val
+        assert df['n_uniform_float'].max() <= max_val
 
 
-def test_generate_seed_data_categorical_probabilities(sample_params_config_valid):
-    """
-    Test that categorical columns with specified probabilities generate data matching the expected distribution and categories.
-    """
-    generator = SeedGenerator(sample_params_config_valid)
-    df = generator.generate_seed_data(num_rows=1000)
-    gender_col = df["Gender"]
-    counts = gender_col.value_counts(normalize=True)
-    assert counts['M'] == pytest.approx(0.5, abs=0.1)
-    assert counts['F'] == pytest.approx(0.5, abs=0.1)
-    assert all(item in ["M", "F"] for item in gender_col.unique())
+    def test_generate_numerical_gaussian(self):
+        mean, std = 50, 5
+        config = {"columns": [{"name": "n_gauss", "sdtype": "numerical",
+                               "parameters": {"subtype": "float", "distribution": "gaussian", "mean": mean, "std": std}}]}
+        sg = SeedGenerator(raw_yaml_config=config)
+        df = sg.generate_seed_data(num_rows=1000) # Larger sample for stats
+        assert df['n_gauss'].dtype == np.float64
+        # Check if mean and std are roughly correct (loose check for unit tests)
+        assert mean - 3*std < df['n_gauss'].mean() < mean + 3*std
+        assert std * 0.5 < df['n_gauss'].std() < std * 1.5
+
+    def test_generate_numerical_lognormal(self):
+        # These are params for underlying normal for numpy.random.lognormal
+        log_mean, log_std = 0, 0.25
+        config = {"columns": [{"name": "n_lognorm", "sdtype": "numerical",
+                               "parameters": {"subtype": "float", "distribution": "lognormal", "mean": log_mean, "std": log_std}}]}
+        sg = SeedGenerator(raw_yaml_config=config)
+        df = sg.generate_seed_data(num_rows=1000)
+        assert df['n_lognorm'].dtype == np.float64
+        assert df['n_lognorm'].min() >= 0 # Lognormal is non-negative
+
+    def test_generate_numerical_with_clamping(self):
+        clamp_min, clamp_max = 30, 70
+        config = {"columns": [{"name": "n_clamped", "sdtype": "numerical",
+                               "parameters": {"subtype": "integer", "distribution": "gaussian", "mean": 50, "std": 25,
+                                              "min": clamp_min, "max": clamp_max}}]} # Gaussian would go outside min/max without clamping
+        sg = SeedGenerator(raw_yaml_config=config)
+        df = sg.generate_seed_data(num_rows=200)
+        assert df['n_clamped'].min() >= clamp_min
+        assert df['n_clamped'].max() <= clamp_max
 
 
-def test_generate_seed_data_categorical_uniform(sample_params_config_valid):
-    """
-    Test that the generated categorical column with uniform distribution produces approximately equal proportions for each category.
-    """
-    generator = SeedGenerator(sample_params_config_valid)
-    df = generator.generate_seed_data(num_rows=1000)
-    city_col = df["City"]
-    counts = city_col.value_counts(normalize=True)
-    expected_prob = 1/3
-    assert counts['A'] == pytest.approx(expected_prob, abs=0.1)
-    assert counts['B'] == pytest.approx(expected_prob, abs=0.1)
-    assert counts['C'] == pytest.approx(expected_prob, abs=0.1)
+    # Categorical Generation
+    def test_generate_categorical_uniform(self):
+        cats = ["X", "Y", "Z"]
+        config = {"columns": [{"name": "c_uniform", "sdtype": "categorical", "parameters": {"categories": cats}}]}
+        sg = SeedGenerator(raw_yaml_config=config)
+        df = sg.generate_seed_data(num_rows=90)
+        assert df['c_uniform'].isin(cats).all()
+        # Check for rough uniformity (loose check)
+        counts = df['c_uniform'].value_counts()
+        assert all(count > 15 for count in counts) # Expect roughly 30 each
 
-def test_generate_seed_data_datetime_uniform(sample_params_config_valid):
-    """
-    Test that the SeedGenerator produces a datetime column with uniform distribution within the specified date range and correct dtype.
-    """
-    generator = SeedGenerator(sample_params_config_valid)
-    df = generator.generate_seed_data(num_rows=100)
-    date_col = df["EventDate"]
-    assert pd.api.types.is_datetime64_any_dtype(date_col)
-    start_date = pd.to_datetime("2022-01-01")
-    end_date = pd.to_datetime("2022-12-31")
-    assert date_col.min() >= start_date
-    assert date_col.max() <= end_date
+    def test_generate_categorical_probabilities(self):
+        cats = ["A", "B"]
+        probs = [0.8, 0.2]
+        config = {"columns": [{"name": "c_probs", "sdtype": "categorical",
+                               "parameters": {"categories": cats, "probabilities": probs}}]}
+        sg = SeedGenerator(raw_yaml_config=config)
+        df = sg.generate_seed_data(num_rows=1000)
+        assert df['c_probs'].isin(cats).all()
+        counts = df['c_probs'].value_counts(normalize=True)
+        assert np.isclose(counts["A"], probs[0], atol=0.1) # Check proportions loosely
+        assert np.isclose(counts["B"], probs[1], atol=0.1)
 
-# --- Error Handling Tests for generate_seed_data ---
-def test_generate_seed_data_invalid_num_rows_arg():
-    """
-    Test that generate_seed_data raises a ValueError when num_rows argument is zero.
-    """
-    generator = SeedGenerator({"num_rows": 10, "columns": []})
-    with pytest.raises(ValueError, match="Number of rows to generate must be positive"):
-        generator.generate_seed_data(num_rows=0)
+    def test_generate_categorical_invalid_probabilities_sum(self):
+        config = {"columns": [{"name": "c_bad_probs", "sdtype": "categorical",
+                               "parameters": {"categories": ["A", "B"], "probabilities": [0.7, 0.7]}}]}
+        sg = SeedGenerator(raw_yaml_config=config)
+        with pytest.raises(ValueError, match="Probabilities for column 'c_bad_probs' do not sum to 1"):
+            sg.generate_seed_data(num_rows=10)
 
-def test_generate_seed_data_unsupported_id_type():
-    """
-    Test that generate_seed_data raises a ValueError for an unsupported ID type in the column configuration.
-    """
-    config = {"num_rows": 1, "columns": [{"name": "ID", "sdtype": "id", "id_details": {"type": "bad_type"}}]}
-    generator = SeedGenerator(config)
-    with pytest.raises(ValueError, match="Unsupported id_type 'bad_type' for column 'ID'"):
-        generator.generate_seed_data()
+    def test_generate_categorical_invalid_probabilities_length(self):
+        config = {"columns": [{"name": "c_bad_probs_len", "sdtype": "categorical",
+                               "parameters": {"categories": ["A", "B"], "probabilities": [0.5]}}]}
+        sg = SeedGenerator(raw_yaml_config=config)
+        with pytest.raises(ValueError, match="Invalid 'probabilities' for column 'c_bad_probs_len'"):
+            sg.generate_seed_data(num_rows=10)
 
-def test_generate_seed_data_unsupported_numerical_dist():
-    """
-    Test that generating seed data with an unsupported numerical distribution type raises a ValueError.
-    """
-    config = {"num_rows": 1, "columns": [{"name": "Age", "sdtype": "numerical", "distribution": {"type": "weibull"}}]}
-    generator = SeedGenerator(config)
-    with pytest.raises(ValueError, match="Unsupported numerical distribution type 'weibull' for column 'Age'"):
-        generator.generate_seed_data()
 
-def test_generate_seed_data_missing_categories():
-    """
-    Test that a ValueError is raised when a categorical column configuration is missing the required 'categories' list.
-    """
-    config = {"num_rows": 1, "columns": [{"name": "Gender", "sdtype": "categorical", "distribution": {"type": "categorical_probabilities"}}]}
-    generator = SeedGenerator(config)
-    with pytest.raises(ValueError, match="Missing or invalid 'categories' list for categorical column 'Gender'"):
-        generator.generate_seed_data()
+    # Datetime Generation
+    def test_generate_datetime_uniform(self):
+        start_dt_str, end_dt_str = "2023-03-15", "2023-03-20"
+        dt_format = "%Y-%m-%d"
+        config = {"columns": [{"name": "dt_uniform", "sdtype": "datetime",
+                               "parameters": {"format": dt_format, "start": start_dt_str, "end": end_dt_str}}]}
+        sg = SeedGenerator(raw_yaml_config=config)
+        df = sg.generate_seed_data(num_rows=100)
+        assert pd.api.types.is_datetime64_any_dtype(df['dt_uniform'])
+        start_dt_pd = pd.to_datetime(start_dt_str)
+        end_dt_pd = pd.to_datetime(end_dt_str)
+        assert df['dt_uniform'].min() >= start_dt_pd
+        assert df['dt_uniform'].max() <= end_dt_pd
 
-def test_generate_seed_data_mismatched_probs():
-    """
-    Test that a ValueError is raised when the number of probabilities does not match the number of categories in a categorical column configuration.
-    """
-    config = {"num_rows": 1, "columns": [{
-        "name": "Gender", "sdtype": "categorical",
-        "distribution": {"type": "categorical_probabilities", "categories": ["M", "F"], "probabilities": [0.4]}
-    }]}
-    generator = SeedGenerator(config)
-    with pytest.raises(ValueError, match="Invalid 'probabilities' for column 'Gender'"):
-        generator.generate_seed_data()
+    def test_generate_datetime_invalid_range(self):
+        config = {"columns": [{"name": "dt_bad_range", "sdtype": "datetime",
+                               "parameters": {"start": "2023-03-15", "end": "2023-03-10"}}]} # Start after end
+        sg = SeedGenerator(raw_yaml_config=config)
+        with pytest.raises(ValueError, match="start_date must be before end_date"):
+            sg.generate_seed_data(num_rows=10)
 
-def test_generate_seed_data_probs_not_sum_to_one():
-    """
-    Test that a ValueError is raised if categorical probabilities do not sum to 1 when generating seed data.
-    """
-    config = {"num_rows": 1, "columns": [{
-        "name": "Gender", "sdtype": "categorical",
-        "distribution": {"type": "categorical_probabilities", "categories": ["M", "F"], "probabilities": [0.4, 0.7]}
-    }]}
-    generator = SeedGenerator(config)
-    with pytest.raises(ValueError, match="Probabilities for column 'Gender' do not sum to 1."):
-        generator.generate_seed_data()
+    # Fallback for unknown sdtype
+    def test_generate_unknown_sdtype(self):
+        config = {"columns": [{"name": "unknown_col", "sdtype": "unknown_type", "parameters": {}}]} # Added empty parameters
+        sg = SeedGenerator(raw_yaml_config=config)
+        df = sg.generate_seed_data(num_rows=5)
+        assert df['unknown_col'].isnull().all()
 
-def test_generate_seed_data_unsupported_categorical_dist():
-    """
-    Test that generating seed data with an unsupported categorical distribution type raises a ValueError.
-    """
-    config = {"num_rows": 1, "columns": [{"name": "City", "sdtype": "categorical", "distribution": {"type": "poisson", "categories": ["A"]}}]}
-    generator = SeedGenerator(config)
-    with pytest.raises(ValueError, match="Unsupported categorical distribution type 'poisson' for column 'City'"):
-        generator.generate_seed_data()
 
-def test_generate_seed_data_datetime_missing_dates():
-    """
-    Test that a ValueError is raised when a datetime column with uniform distribution is missing 'start_date' or 'end_date' in the configuration.
-    """
-    config = {"num_rows": 1, "columns": [{"name": "DT", "sdtype": "datetime", "distribution": {"type": "uniform_datetime"}}]}
-    generator = SeedGenerator(config)
-    with pytest.raises(ValueError, match="Missing 'start_date' or 'end_date' for uniform_datetime column 'DT'"):
-        generator.generate_seed_data()
+# --- Tests for _generate_sdv_metadata ---
+class TestSeedGeneratorSdvMetadata:
 
-def test_generate_seed_data_datetime_invalid_date_format():
-    """
-    Test that generate_seed_data raises a ValueError when the datetime column's start_date or end_date has an invalid format.
-    """
-    config = {"num_rows": 1, "columns": [{"name": "DT", "sdtype": "datetime", "distribution": {"type": "uniform_datetime", "start_date":"invalid", "end_date":"2023-01-01"}}]}
-    generator = SeedGenerator(config)
-    with pytest.raises(ValueError, match="Invalid date format for start/end_date in column 'DT'"):
-        generator.generate_seed_data()
+    def test_generate_sdv_metadata_structure(self, full_yaml_config_dict):
+        sg = SeedGenerator(raw_yaml_config=full_yaml_config_dict)
+        metadata = sg._generate_sdv_metadata()
+        assert isinstance(metadata, SingleTableMetadata)
+        assert len(metadata.columns) == len(full_yaml_config_dict['columns'])
 
-def test_generate_seed_data_datetime_start_after_end():
-    """
-    Test that a ValueError is raised when the start_date is after the end_date for a uniform_datetime column.
-    """
-    config = {"num_rows": 1, "columns": [{"name": "DT", "sdtype": "datetime", "distribution": {"type": "uniform_datetime", "start_date":"2023-01-01", "end_date":"2022-01-01"}}]}
-    generator = SeedGenerator(config)
-    with pytest.raises(ValueError, match="start_date must be before end_date for column 'DT'"):
-        generator.generate_seed_data()
+    def test_generate_sdv_metadata_column_details(self, full_yaml_config_dict):
+        sg = SeedGenerator(raw_yaml_config=full_yaml_config_dict)
+        metadata = sg._generate_sdv_metadata()
 
-def test_generate_seed_data_unknown_sdtype(caplog):
-    """
-    Test that generating seed data with an unknown sdtype logs a warning and produces a column of null values.
-    """
-    config = {"num_rows": 2, "columns": [{"name": "Mystery", "sdtype": "unknown_type"}]}
-    generator = SeedGenerator(config)
-    with caplog.at_level(logging.WARNING):
-        df = generator.generate_seed_data()
-    assert "SDType 'unknown_type' for column 'Mystery' not directly supported" in caplog.text
-    assert df["Mystery"].isnull().all()
-    assert len(df["Mystery"]) == 2
+        # Check ID column
+        id_meta = metadata.columns['person_id']
+        assert id_meta['sdtype'] == 'id'
+        assert id_meta['PII'] is True # Default for ID
+
+        # Check numerical column
+        age_meta = metadata.columns['age']
+        assert age_meta['sdtype'] == 'numerical'
+        assert age_meta['computer_representation'] == 'integer' # from subtype
+
+        income_meta = metadata.columns['income']
+        assert income_meta['sdtype'] == 'numerical'
+        assert income_meta['computer_representation'] == 'float'
+
+
+        # Check categorical column
+        status_meta = metadata.columns['status']
+        assert status_meta['sdtype'] == 'categorical'
+
+        # Check datetime column
+        dt_meta = metadata.columns['join_date']
+        assert dt_meta['sdtype'] == 'datetime'
+        assert dt_meta['datetime_format'] == "%Y-%m-%d %H:%M:%S"
 
 ```

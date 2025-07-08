@@ -245,7 +245,42 @@ The `populate` CLI provides commands for common operations. Ensure you have inst
         *   `--odata-top N`: Fetch only the top N records.
         *   `--api-key KEY_STRING`: API key, overrides config.
 
-3.  **`synthesize`**: Generates a synthetic population from an input CSV file.
+3.  **`fetch-abs-data`**: Fetches data from an Australian Bureau of Statistics (ABS) dataflow.
+    ```bash
+    populate fetch-abs-data --dataflow-id <DATAFLOW_ID> -o <output_file.csv> [OPTIONS]
+    ```
+    *   **Purpose:** Retrieves data from the ABS Data API, which uses an SDMX-based RESTful service. This is useful for obtaining Australian statistical data for analysis or as input for synthetic data generation (e.g., as constraint tables for IPF). The ABS API does not require an API key.
+    *   **Finding `dataflow-id` and `series-key`:**
+        *   `dataflow-id`: You will need to find the specific ID for the dataset you want. These are often found by browsing the ABS website, looking for data cubes, or using their TableBuilder/DataExplorer tools which might reference underlying dataflow IDs. Example: `ABS_ANNUAL_ERP_ASGS2021` (Estimated Resident Population).
+        *   `series-key`: This is an SDMX concept to filter by specific dimensions. It's a dot-separated string of dimension values (e.g., `REGION.SEX.AGEGROUP`). Use `"all"` to get all series. Constructing these keys requires understanding the dataflow's structure (dimensions).
+    *   **Example:**
+        ```bash
+        # Fetch all series for Estimated Resident Population (hypothetical dataflow ID)
+        populate fetch-abs-data --dataflow-id ABS_ANNUAL_ERP_ASGS2021 \
+          -o data/abs_erp_all.csv \
+          --start-period 2021 --end-period 2022 \
+          --output-format csv
+
+        # Fetch specific series (e.g., total persons for Australia)
+        # The series key 'AUS.3.ALL_AGES.TT' would be specific to the dataflow's dimensions
+        populate fetch-abs-data --dataflow-id SOME_DATAFLOW_ID \
+          --series-key "AUS.3.ALL_AGES.TT" \
+          -o data/abs_specific_series.csv \
+          --output-format csv
+        ```
+    *   **Key Options:**
+        *   `--dataflow-id TEXT`: (Required) The ID of the ABS dataflow.
+        *   `-o, --output-file FILEPATH`: (Required) Path to save the fetched data.
+        *   `--agency-id TEXT`: Agency ID for the dataflow (default: `ABS`).
+        *   `--series-key TEXT`: Series key to filter dimensions (default: `all`).
+        *   `--start-period TEXT`, `--end-period TEXT`: Filter by time period.
+        *   `--updated-after TEXT`: Filter data updated after a specific date (YYYY-MM-DD).
+        *   `--first-n-observations INT`, `--last-n-observations INT`: Limit observations.
+        *   `--dimension-at-observation TEXT`: How dimensions are represented (default: `AllDimensions` for flat CSV).
+        *   `--detail TEXT`: Level of detail (e.g., `dataonly`, `serieskeysonly`, `full`; default: `dataonly`).
+        *   `--output-format [csv|json]`: Desired output format (default: `csv`). CSV is generally recommended for direct use in data frames.
+
+4.  **`synthesize`**: Generates a synthetic population from an input CSV file.
     ```bash
     populate synthesize <input_file.csv> -o <synthetic_output.csv> -n <num_rows> [OPTIONS]
     ```
@@ -260,21 +295,93 @@ The `populate` CLI provides commands for common operations. Ensure you have inst
         *   `-n, --num-rows N`: (Required) Number of synthetic rows to generate.
         *   `--metadata-path METADATA_JSON_PATH`: Path to an SDV metadata JSON file. If not given, metadata is auto-detected.
         *   `-m, --model-name MODEL`: Name of the SDV model to use (e.g., `FAST_ML`, `GaussianCopula`, `CTGAN`, `TVAE`). Default: `FAST_ML`.
+        *   `--model-kwargs JSON_STRING`: (Optional) JSON string of keyword arguments for the SDV model constructor (e.g., `'{"epochs": 100, "verbose": false}'`). This allows passing specific hyperparameters to the selected SDV model. Ensure quotes within the JSON string are properly escaped if providing directly on the command line.
 
-4.  **`filter-data`**: Filters rows from an input CSV based on JSON conditions. Useful for preparing cohort-specific seed data or constraints.
+5.  **`generate-seed`**: Generates seed microdata from a YAML parameter definition file.
+    ```bash
+    populate generate-seed --parameters <params.yaml> --output-seed <output_seed.csv> --num-rows <N>
+    ```
+    *   **Purpose:** Creates a synthetic seed dataset based on user-defined parameters for each column, such as data types, ranges, categories, and distributions. This is useful when a real seed dataset is unavailable or needs to be constructed with specific characteristics.
+    *   **Example YAML (`params.yaml`):**
+        ```yaml
+        # params.yaml
+        dataset_name: "my_custom_seed"
+        description: "Seed data for testing population synthesis."
+        num_rows: 1000 # Default number of rows if --num-rows CLI option is not used
+
+        columns:
+          - name: "person_id"
+            sdtype: "id"
+            parameters:
+              id_type: "uuid" # Or "integer_sequential"
+          - name: "age"
+            sdtype: "numerical"
+            parameters:
+              subtype: "integer"
+              min: 0
+              max: 95
+          - name: "gender"
+            sdtype: "categorical"
+            parameters:
+              categories: ["Male", "Female", "Other"]
+              # probabilities: [0.48, 0.49, 0.03] # Optional
+          - name: "income_band"
+            sdtype: "numerical"
+            parameters:
+              subtype: "integer"
+              distribution: "uniform"
+              min: 1
+              max: 5
+          - name: "registration_date"
+            sdtype: "datetime"
+            parameters:
+              format: "%Y-%m-%d"
+              start: "2021-01-01"
+              end: "2023-12-31"
+        ```
+    *   **Example CLI Usage:**
+        ```bash
+        populate generate-seed --parameters config/seed_definitions.yaml --output-seed data/generated_seed.csv --num-rows 5000
+        ```
+    *   **Key Options:**
+        *   `--parameters FILEPATH, -p FILEPATH`: (Required) Path to the YAML file defining seed generation parameters.
+        *   `--output-seed FILEPATH, -o FILEPATH`: (Required) Path to save the generated seed data CSV file.
+        *   `--num-rows N, -n N`: (Required) Number of seed records to generate. Overrides `num_rows` in the YAML file if both are present.
+
+6.  **`filter-data`**: Filters rows from an input CSV based on JSON conditions. Useful for preparing cohort-specific seed data or constraints.
     ```bash
     populate filter-data <INPUT_CSV> -o <OUTPUT_CSV> -c <CONDITIONS_JSON_STRING>
+    # OR using a conditions file:
+    populate filter-data <INPUT_CSV> -o <OUTPUT_CSV> -cf <conditions_file.json>
     ```
-    *   **Example:**
+    *   **Purpose:** Filters rows from an input CSV file based on conditions defined either as a JSON string directly on the command line (`-c`) or loaded from a JSON file (`-cf`). This is highly useful for preparing cohort-specific seed datasets or for tailoring aggregate constraint tables for IPF by selecting relevant subsets.
+    *   **Conditions Format:** The JSON (whether provided as a string or in a file) must be an object where keys are column names and values define the filter criteria. Supported formats include:
+        *   Exact match: `{"column_name": "exact_value"}`
+        *   List of exact matches (OR logic for that column): `{"column_name": ["value1", "value2"]}`
+        *   Comparison: `{"column_name": [operator_string, value]}` (e.g., `{"age": [">=", 18]}`). Supported operators: `">", "<", ">=", "<=", "==", "!="`.
+    *   **Example (using JSON string):**
         ```bash
         populate filter-data full_seed_data.csv -o cohort_A_seed.csv -c '{"age_group": ["<", "50"], "region_code": "REG12"}'
         ```
+    *   **Example (using JSON file `filters.json`):**
+        Content of `filters.json`:
+        ```json
+        {
+          "age_group": ["<", "50"],
+          "region_code": "REG12"
+        }
+        ```
+        Command:
+        ```bash
+        populate filter-data full_seed_data.csv -o cohort_A_seed.csv -cf filters.json
+        ```
     *   **Key Options:** (See `populate filter-data -h` for full list)
-        *   `<INPUT_CSV>`
-        *   `-o, --output-file OUTPUT_CSV`
-        *   `-c, --conditions CONDITIONS_JSON_STRING` (Refer to API docs for `utils.filter_dataframe` for condition format)
+        *   `<INPUT_CSV>`: (Required) Path to the input CSV file.
+        *   `-o, --output-file OUTPUT_CSV`: (Required) Path to save the filtered CSV.
+        *   `-c, --conditions JSON_STRING`: JSON string defining filter conditions.
+        *   `-cf, --conditions-file FILEPATH`: Path to a JSON file defining filter conditions. (Use either `-c` or `-cf`).
 
-5.  **`synthesize-ipf`**: Generates a synthetic population using Iterative Proportional Fitting.
+7.  **`synthesize-ipf`**: Generates a synthetic population using Iterative Proportional Fitting.
     ```bash
     populate synthesize-ipf --seed <seed.csv> -cc <constraint1.csv> -ck <keys1> -cv <val1> \
                             [-cc <constraint2.csv> -ck <keys2> -cv <val2> ...] \
@@ -295,9 +402,29 @@ The `populate` CLI provides commands for common operations. Ensure you have inst
         *   `-cv, --constraint-values NAME`: (Required, Multiple) Name of the value/count column in the corresponding constraint table.
         *   `-o, --output-file FILEPATH`: (Required) Output path for the synthetic population.
         *   `-n, --num-rows N`: (Required) Number of synthetic individuals to sample.
-        *   `--max-iterations INT`, `--tolerance FLOAT`, `--total-pop-target FLOAT`: IPF control parameters.
+        *   `--max-iterations INT`: Max iterations for IPF. Defaults to value in `config.yaml` or 100.
+        *   `--tolerance FLOAT`: Convergence tolerance. Defaults to value in `config.yaml` or 1e-4.
+        *   `--total-pop-target FLOAT`: Optional target total population. Defaults to value in `config.yaml` or sum of first constraint.
+    *   **IPF Parameter Configuration:** The `max-iterations`, `tolerance`, and `total-pop-target` for the IPF process can be set in the `config.yaml` file under the `ipf_synthesizer` section. CLI options for these parameters will override any values set in the configuration file. If neither CLI nor config specifies a value, internal defaults are used (100 for iterations, 1e-4 for tolerance, and sum of first constraint for total population target if applicable).
+    *   **Constraint Table CSV Format:**
+        *   Each constraint table provided via `--constraint-csv` must be a CSV file.
+        *   It should contain columns that match the dimension names specified in the corresponding `--constraint-keys` option. These dimension column names in the constraint CSV must also match column names present in your `--seed-csv` file.
+        *   It must also contain one column holding the target numerical values (e.g., population counts, household counts) for each combination of dimension categories. The name of this value column is specified using the `--constraint-values` option.
+        *   **Example Constraint CSV (`age_sex_marginals.csv`):**
+            ```csv
+            age_group,sex,target_pop
+            "0-19",Male,5000
+            "0-19",Female,4800
+            "20-39",Male,7000
+            "20-39",Female,7200
+            "40-59",Male,6500
+            "40-59",Female,6800
+            "60+",Male,4000
+            "60+",Female,4500
+            ```
+            If using this with `... -cc age_sex_marginals.csv -ck "age_group,sex" -cv "target_pop" ...`, your seed data must also have `age_group` and `sex` columns with matching categories.
 
-6.  **`combine-datasets`**: Combines multiple input CSV files into a single output CSV file.
+8.  **`combine-datasets`**: Combines multiple input CSV files into a single output CSV file.
     ```bash
     populate combine-datasets -i <input1.csv> -i <input2.csv> ... -o <combined_output.csv>
     ```
@@ -308,10 +435,44 @@ The `populate` CLI provides commands for common operations. Ensure you have inst
     *   **Key Options:**
         *   `-i, --input-file FILEPATH`: (Required, Multiple) Path to an input CSV file.
         *   `-o, --output-file FILEPATH`: (Required) Path to save the combined CSV.
-        *   `--add-source-column [NAME]`: (Optional) Adds a column with the given NAME (or 'source' if NAME omitted) indicating the index of the input file for each row. *Note: The current CLI implementation of this option might be basic; refer to latest help `-h`.*
+        *   `--add-source-column TEXT`: (Optional) If provided, this name is used for a new column that will be added to the combined dataset. This column will contain the 0-based index of the input file from which each row originated, allowing easy identification of records from different source datasets. For example, if two files are combined, rows from the first file will have '0' in this column, and rows from the second file will have '1'.
 
+9.  **`evaluate`**: Evaluates synthetic data quality against real data.
+    ```bash
+    populate evaluate --real <real_data.csv> --synthetic <synthetic_data.csv> [OPTIONS]
+    ```
+    *   **Purpose:** This command provides a comprehensive suite for evaluating the quality of a synthetic dataset by comparing it against a real (ground truth) dataset. It leverages SDV's evaluation capabilities and can produce detailed metrics and reports. It also supports cohort-specific evaluation if cohort definitions are provided.
+    *   **Example:**
+        ```bash
+        populate evaluate --real data/real_population.csv --synthetic data/ipf_synthetic_pop.csv \
+          --sdv-metadata config/sdv_metadata.json \
+          --cohort-definitions config/cohorts.json \
+          --report-html reports/evaluation_report.html \
+          --output-json-metrics reports/evaluation_metrics.json
+        ```
+    *   **Key Options:**
+        *   `--real FILEPATH, -r FILEPATH`: (Required) Path to the CSV file containing the real data.
+        *   `--synthetic FILEPATH, -s FILEPATH`: (Required) Path to the CSV file containing the synthetic data.
+        *   `--sdv-metadata FILEPATH, -m FILEPATH`: (Optional) Path to an SDV metadata JSON file. If not provided, metadata will be auto-detected from the real data.
+        *   `--cohort-definitions FILEPATH, -cd FILEPATH`: (Optional) Path to a JSON file defining cohorts for targeted evaluation.
+        *   `--report-html FILEPATH, -rh FILEPATH`: (Optional) Path to save the generated HTML evaluation report. (Note: Full HTML report with plots is currently a placeholder; a basic HTML file with JSON dump of metrics will be created).
+        *   `--output-json-metrics FILEPATH, -ojm FILEPATH`: (Optional) Path to save detailed evaluation metrics as a JSON file.
+    *   **Cohort Definition File Format (`cohorts.json` example):**
+        ```json
+        {
+          "cohort_young_urban": {
+            "age_group": ["<", 30],
+            "urban_rural_status": "Urban"
+          },
+          "cohort_senior_rural": {
+            "age_group": [">=", 65],
+            "urban_rural_status": "Rural"
+          }
+        }
+        ```
+        Each key is a cohort name, and the value is a dictionary of filter conditions compatible with `utils.filter_dataframe` (and thus the `populate filter-data` command).
 
-7.  **`compare-data`**: Compares specified columns between two CSV datasets.
+10. **`compare-data`**: Compares specified columns between two CSV datasets.
     ```bash
     populate compare-data --file1 <file1.csv> --file2 <file2.csv> --columns "col1,col2,..."
     ```
@@ -325,6 +486,44 @@ The `populate` CLI provides commands for common operations. Ensure you have inst
         *   `--file2 FILE_PATH`: (Required) Path to the second CSV dataset (e.g., synthetic data).
         *   `--columns "COL_LIST"`: (Required) Comma-separated string of column names to compare.
     *   **Output:** The command prints a human-readable text report to the console, showing side-by-side metrics for each compared column. Metrics include mean, std, median, min, max, null counts for numerical columns, and unique counts, mode, mode frequency, null counts for categorical columns.
+
+10. **`enhance-attributes`**: Enhances an existing population dataset by synthesizing additional or improved attributes using SDV models.
+    ```bash
+    populate enhance-attributes --input-pop <base_population.csv> --config <sdv_enhance_config.yaml> -o <enhanced_population.csv>
+    ```
+    *   **Purpose:** This command allows you to take a base population (e.g., one generated by IPF that has good structural properties but might lack detailed inter-variable relationships or specific complex attributes) and use SDV to synthesize new attributes or refine existing ones.
+    *   **Configuration (`sdv_enhance_config.yaml`):** This YAML file is crucial and defines:
+        *   `base_columns_for_fitting`: Which columns from the input population to use for training the SDV model.
+        *   `columns_to_synthesize`: A list of columns to be generated by SDV. Each entry specifies the `name`, `sdtype`, and optionally `parameters` (like SDV metadata hints, e.g., `{"subtype": "integer", "min": 0}`). If a synthesized column name matches one in the input population, it will be overwritten; otherwise, it's added as a new column.
+        *   `sdv_model_settings`: Specifies the `model_name` (e.g., `GaussianCopula`, `CTGAN`) and any `model_kwargs` (e.g., `{"epochs": 100}`) for the SDV synthesizer.
+    *   **Example `sdv_enhance_config.yaml`:**
+        ```yaml
+        # sdv_enhance_config.yaml
+        base_columns_for_fitting:
+          - "age_group"
+          - "sex"
+          - "region"
+          - "education_level" # Existing column used for fitting
+        columns_to_synthesize:
+          - name: "detailed_occupation" # New column
+            sdtype: "categorical"
+          - name: "annual_income"       # New or to-be-refined column
+            sdtype: "numerical"
+            parameters: {"subtype": "integer", "min": 10000}
+          - name: "education_level"       # Re-synthesize to capture learned relationships
+            sdtype: "categorical"
+        sdv_model_settings:
+          model_name: "CTGAN"
+          model_kwargs: {"epochs": 50, "verbose": false} # Example kwargs
+        ```
+    *   **Example CLI Usage:**
+        ```bash
+        populate enhance-attributes --input-pop output/ipf_result.csv --config config/sdv_refinement.yaml -o output/final_enhanced_pop.csv
+        ```
+    *   **Key Options:**
+        *   `--input-pop FILEPATH`: (Required) Path to the base input population CSV.
+        *   `--config FILEPATH` or `-cfg FILEPATH`: (Required) Path to the YAML configuration file for attribute enhancement.
+        *   `-o, --output-pop FILEPATH`: (Required) Path to save the output CSV with enhanced attributes.
 
 ---
 ### Workflow Example: Generating a Population with IPF using StatsNZ Aggregate Data
@@ -357,6 +556,17 @@ This conceptual workflow shows how you might use the tools together.
        --api-key "YOUR_KEY_IF_NEEDED"
      ```
      *Ensure `hh_size_constraints.csv` has columns like `HouseholdSize`, `NumberOfHouseholds`.*
+   *   **Alternative: Fetching Aggregate Data from ABS:**
+     Similarly, you could use the `populate fetch-abs-data` command to retrieve data from the Australian Bureau of Statistics.
+     ```bash
+     # (Hypothetical - replace with actual ABS dataflow_id and params)
+     populate fetch-abs-data --dataflow-id YOUR_ABS_DATAFLOW_ID \
+       -o abs_constraint_table.csv \
+       --series-key "YOUR.SERIES.KEY" \
+       --start-period 2022 --end-period 2022 \
+       --output-format csv
+     ```
+     *   **Important:** After fetching data from ABS (or any source), you must ensure the resulting CSV (`abs_constraint_table.csv` in this example) is formatted correctly to serve as an IPF constraint table. This means it needs appropriate dimension columns (that will match your seed data) and a single value column representing the target counts/totals. You might need to perform data cleaning, column renaming, or aggregation using other tools or scripts to prepare the fetched data. Refer to the "Constraint Table CSV Format" documented under the `populate synthesize-ipf` command for details.
 
 **3. Prepare Seed Data (if necessary):**
    *   If your `seed.csv` is for a larger area or needs adjustment, you might use `populate filter-data` to create a region-specific seed, or ensure its columns match the dimensions in your constraint tables (e.g., `age_group` in seed matches `AgeGroup` in constraint).
