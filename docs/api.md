@@ -629,5 +629,89 @@ Custom exception raised for errors specific to `AttributeEnhancer` operations.
 
 ---
 
+## `src.synthetic_population_generator.visualization`
+
+This module provides utility functions for creating basic plots to compare
+real and synthetic data distributions, or to visualize single datasets.
+
+### Function `plot_histogram_comparison`
+
+```python
+plot_histogram_comparison(
+    series1: pd.Series,
+    series2: Optional[pd.Series] = None,
+    column_name: str = 'Data',
+    bins: Any = 'auto',
+    title: Optional[str] = None,
+    save_path: Optional[str] = None
+) -> plt.Figure
+```
+
+Plots one or two histograms on the same axes for numerical data comparison.
+If `series2` is provided, both are plotted with transparency for overlap.
+
+**Parameters:**
+*   `series1` (pd.Series): Primary data series.
+*   `series2` (pd.Series, optional): Secondary data series for comparison.
+*   `column_name` (str): Name of the data column, used for labeling.
+*   `bins` (Any): Binning strategy for `seaborn.histplot` (e.g., int, 'auto').
+*   `title` (str, optional): Custom plot title.
+*   `save_path` (str, optional): If provided, saves the plot to this path.
+
+**Returns:**
+*   `matplotlib.figure.Figure`: The generated Matplotlib figure object.
+
+### Function `plot_kde_comparison`
+
+```python
+plot_kde_comparison(
+    series1: pd.Series,
+    series2: Optional[pd.Series] = None,
+    column_name: str = 'Data',
+    title: Optional[str] = None,
+    save_path: Optional[str] = None
+) -> plt.Figure
+```
+
+Plots one or two Kernel Density Estimate (KDE) plots for numerical data comparison.
+
+**Parameters:** (Similar to `plot_histogram_comparison`)
+*   `series1` (pd.Series): Primary data series.
+*   `series2` (pd.Series, optional): Secondary data series.
+*   `column_name` (str): Column name for labels.
+*   `title` (str, optional): Custom plot title.
+*   `save_path` (str, optional): Path to save the plot.
+
+**Returns:**
+*   `matplotlib.figure.Figure`: The generated Matplotlib figure object.
+
+### Function `plot_categorical_bar_comparison`
+
+```python
+plot_categorical_bar_comparison(
+    series1: pd.Series,
+    series2: Optional[pd.Series] = None,
+    column_name: str = 'Data',
+    title: Optional[str] = None,
+    save_path: Optional[str] = None,
+    normalize: bool = True
+) -> plt.Figure
+```
+
+Plots one or two bar charts for categorical data comparison, showing frequencies or proportions.
+
+**Parameters:** (Similar to `plot_histogram_comparison`, plus `normalize`)
+*   `series1` (pd.Series): Primary data series.
+*   `series2` (pd.Series, optional): Secondary data series.
+*   `column_name` (str): Column name for labels.
+*   `title` (str, optional): Custom plot title.
+*   `save_path` (str, optional): Path to save the plot.
+*   `normalize` (bool): If `True` (default), shows proportions; otherwise, shows raw counts.
+
+**Returns:**
+*   `matplotlib.figure.Figure`: The generated Matplotlib figure object.
+
+---
+
 *This API reference will be updated as the project evolves and new features are added.*
 ```

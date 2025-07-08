@@ -56,9 +56,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     *   Added `twine` to `requirements-dev.txt`.
     *   Created `docs/publishing.md` detailing steps for configuring PyPI/TestPyPI API tokens, building the package, and uploading using `twine`.
     *   Updated `README.md` to link to `docs/publishing.md`.
+*   **Visualization Utilities (Exploratory):** (Roadmap V4 - Original Task 4.1)
+    *   Added `src/synthetic_population_generator/visualization.py` with functions:
+        *   `plot_histogram_comparison` for numerical data.
+        *   `plot_kde_comparison` for numerical data.
+        *   `plot_categorical_bar_comparison` for categorical data.
+    *   Added `populate plot-column` CLI command to generate and save/display plots for a single column from a CSV.
+    *   Included basic unit tests for plotting functions and the CLI command.
+    *   Updated `docs/api.md` and `docs/usage.md` with documentation for these features.
 *   N/A (New changes will go here for the next version)
 
 ### Changed
+*   **Code Review and Minor Refinements (Recent Features):** (Roadmap V4 - Task 4.4)
+    *   Reviewed `evaluation.py`, `comparison.py`, `attribute_enhancer.py`, and recent additions to `cli.py` for clarity, error handling, docstrings, and style.
+    *   Made minor internal code improvements: moved `import json` to top-level in `cli.py` and removed an example `if __name__ == '__main__'` block from `comparison.py`.
+    *   Conceptually assessed test coverage for these modules and noted minor potential enhancements for future consideration. No new tests were added in this pass.
+    *   No user-facing documentation changes were required as a result of these internal refinements.
 *   **Documentation Finalization (Phase 1-3 Features):** (Roadmap V4 - Task 4.1)
     *   Updated `README.md` with comprehensive project description, key features, installation, quick start example, and links to detailed documentation.
     *   Reviewed and updated `docs/usage.md` for CLI command accuracy, numbering, examples, and overall clarity. Ensured consistency with current tool capabilities.

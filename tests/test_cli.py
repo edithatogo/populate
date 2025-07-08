@@ -1657,4 +1657,156 @@ def test_evaluate_file_not_found(tmp_path):
     assert result.exit_code != 0 # Click handles path validation
     assert "Error: Invalid value for '--synthetic-data'" in result.output
     assert "nonexistent_synth.csv' does not exist" in result.output
+
+# --- Tests for 'plot-column' CLI command ---
+# Import the visualization module to mock its functions
+from src.synthetic_population_generator import visualization as vis_module
+import matplotlib.pyplot as plt # For mocking plt.show
+
+@patch('src.synthetic_population_generator.cli.vis_module.plot_histogram_comparison', autospec=True)
+@patch('src.synthetic_population_generator.cli.vis_module.plot_categorical_bar_comparison', autospec=True)
+@patch('src.synthetic_population_generator.cli.vis_module.plot_kde_comparison', autospec=True)
+@patch('pandas.read_csv')
+@patch('src.synthetic_population_generator.cli.plt.show') # Mock plt.show from where it's called in CLI
+def test_plot_column_hist_show(mock_plt_show, mock_read_csv, mock_plot_kde, mock_plot_bar, mock_plot_hist, tmp_path):
+    runner = CliRunner()
+    input_file = tmp_path / "data_for_plot.csv"
+    sample_df = pd.DataFrame({'Age': [20, 30, 25, 30]})
+    sample_df.to_csv(input_file, index=False)
+    mock_read_csv.return_value = sample_df
+
+    # Mock the plotting function to return a mock figure
+    mock_fig = MagicMock(spec=plt.Figure)
+    mock_plot_hist.return_value = mock_fig
+
+    result = runner.invoke(populate, [
+        'plot-column',
+        '--input-file', str(input_file),
+        '--column-name', 'Age',
+        '--plot-type', 'hist'
+        # No --output-file, so plt.show should be called
+    ])
+
+    assert result.exit_code == 0, f"CLI Error: {result.output}"
+    mock_read_csv.assert_called_once_with(str(input_file))
+    mock_plot_hist.assert_called_once()
+    pd.testing.assert_series_equal(mock_plot_hist.call_args.kwargs['series1'], sample_df['Age'])
+    assert mock_plot_hist.call_args.kwargs['column_name'] == 'Age'
+    assert mock_plot_hist.call_args.kwargs['save_path'] is None # Important for show path
+    mock_plt_show.assert_called_once() # Check that plt.show() was called
+
+@patch('src.synthetic_population_generator.cli.vis_module.plot_categorical_bar_comparison', autospec=True)
+@patch('pandas.read_csv')
+def test_plot_column_bar_save(mock_read_csv, mock_plot_bar, tmp_path):
+    runner = CliRunner()
+    input_file = tmp_path / "data_for_plot_bar.csv"
+    output_plot_file = tmp_path / "bar_plot.png"
+    sample_df = pd.DataFrame({'Category': ['A', 'B', 'A']})
+    sample_df.to_csv(input_file, index=False)
+    mock_read_csv.return_value = sample_df
+
+    mock_fig = MagicMock(spec=plt.Figure)
+    mock_plot_bar.return_value = mock_fig # Plot function should return the fig
+
+    result = runner.invoke(populate, [
+        'plot-column',
+        '--input-file', str(input_file),
+        '--column-name', 'Category',
+        '--plot-type', 'bar',
+        '--output-file', str(output_plot_file),
+        '--no-normalize' # Test a specific option
+    ])
+
+    assert result.exit_code == 0, f"CLI Error: {result.output}"
+    mock_plot_bar.assert_called_once()
+    assert mock_plot_bar.call_args.kwargs['normalize'] is False
+    assert mock_plot_bar.call_args.kwargs['save_path'] == str(output_plot_file)
+    assert f"Plot saved to '{output_plot_file}'" in result.output
+
+@patch('src.synthetic_population_generator.cli.vis_module.plot_kde_comparison', autospec=True)
+@patch('pandas.read_csv')
+@patch('src.synthetic_population_generator.cli.plt.show')
+def test_plot_column_kde_with_title_and_bins_passed_to_hist_implicitly(mock_plt_show, mock_read_csv, mock_plot_kde, tmp_path):
+    # This test checks KDE, but also that --bins (for hist) doesn't break other plot types
+    runner = CliRunner()
+    input_file = tmp_path / "data_for_plot_kde.csv"
+    sample_df = pd.DataFrame({'Value': [1.0, 1.5, 2.0, 1.5]})
+    sample_df.to_csv(input_file, index=False)
+    mock_read_csv.return_value = sample_df
+
+    mock_fig = MagicMock(spec=plt.Figure)
+    mock_plot_kde.return_value = mock_fig
+
+    custom_title = "My KDE Plot"
+    result = runner.invoke(populate, [
+        'plot-column',
+        '-i', str(input_file),
+        '-c', 'Value',
+        '-pt', 'kde',
+        '-t', custom_title,
+        '--bins', '50' # This option is for hist, should be ignored by kde call in CLI
+    ])
+
+    assert result.exit_code == 0
+    mock_plot_kde.assert_called_once()
+    assert mock_plot_kde.call_args.kwargs['title'] == custom_title
+    # Ensure 'bins' was not passed to plot_kde_comparison if it's not an arg for it in vis.py
+    assert 'bins' not in mock_plot_kde.call_args.kwargs
+    mock_plt_show.assert_called_once()
+
+
+def test_plot_column_missing_column(tmp_path):
+    runner = CliRunner()
+    input_file = tmp_path / "data_missing_col.csv"
+    pd.DataFrame({'ActualCol': [1,2]}).to_csv(input_file, index=False)
+
+    result = runner.invoke(populate, [
+        'plot-column',
+        '-i', str(input_file),
+        '-c', 'MissingCol',
+        '-pt', 'hist'
+    ])
+    assert result.exit_code == 1
+    assert "Error: Column 'MissingCol' not found" in result.output
+
+def test_plot_column_empty_input_file(tmp_path):
+    runner = CliRunner()
+    input_file = tmp_path / "empty_for_plot.csv"
+    input_file.touch() # Create empty file
+
+    result = runner.invoke(populate, [
+        'plot-column',
+        '-i', str(input_file),
+        '-c', 'AnyCol',
+        '-pt', 'hist'
+    ])
+    assert result.exit_code == 0 # Command warns and exits gracefully
+    assert f"Warning: Input file '{input_file}' is empty. Cannot generate plot." in result.output
+
+@patch('pandas.read_csv')
+@patch('src.synthetic_population_generator.cli.plt.show', side_effect=RuntimeError("No GUI"))
+def test_plot_column_show_fails_gracefully(mock_plt_show_error, mock_read_csv, tmp_path, caplog):
+    runner = CliRunner()
+    input_file = tmp_path / "data_show_fail.csv"
+    sample_df = pd.DataFrame({'Age': [20, 30]})
+    sample_df.to_csv(input_file, index=False)
+    mock_read_csv.return_value = sample_df
+
+    # Mock the actual plotting function to return a figure object
+    with patch('src.synthetic_population_generator.visualization.plot_histogram_comparison') as mock_plot_func:
+        mock_fig = MagicMock(spec=plt.Figure)
+        mock_plot_func.return_value = mock_fig
+
+        result = runner.invoke(populate, [
+            'plot-column',
+            '-i', str(input_file),
+            '-c', 'Age',
+            '-pt', 'hist'
+            # No output file, so plt.show() will be attempted
+        ])
+
+    assert result.exit_code == 0 # Should exit gracefully with a warning
+    assert "Warning: Could not display plot." in result.output
+    assert "No GUI" in result.output # Check if the error message is part of the warning
+    mock_plt_show_error.assert_called_once()
 ```

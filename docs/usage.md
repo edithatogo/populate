@@ -534,20 +534,27 @@ The `populate` CLI provides commands for common operations. Ensure you have inst
         *   `--config FILEPATH` or `-cfg FILEPATH`: (Required) Path to the YAML configuration file for attribute enhancement.
         *   `-o, --output-pop FILEPATH`: (Required) Path to save the output CSV with enhanced attributes.
 
-11. **`compare-data`**: Compares specified columns between two CSV datasets.
+12. **`plot-column`**: Generates a plot for a specified column from a CSV file.
     ```bash
-    populate compare-data --file1 <file1.csv> --file2 <file2.csv> --columns "col1,col2,..."
+    populate plot-column -i <input.csv> -c <column_name> -pt <plot_type> [-o <output.png>] [OPTIONS]
     ```
-    *   **Purpose:** Useful for evaluating the similarity between two datasets, such as a real dataset and a synthetic one, or two different synthetic cohorts. It calculates and displays key summary statistics side-by-side for the specified columns.
+    *   **Purpose:** Provides a quick way to visualize the distribution of a single column in a dataset. Supports histograms, bar plots (for categorical data), and Kernel Density Estimates (KDEs).
     *   **Example:**
         ```bash
-        populate compare-data --file1 real_data.csv --file2 synthetic_data.csv --columns "Age,Income,Region"
+        # Generate a histogram for the 'Age' column and save it
+        populate plot-column -i data/my_data.csv -c Age -pt hist -o plots/age_histogram.png
+
+        # Display a bar plot for the 'Region' column (interactively)
+        populate plot-column -i data/my_data.csv -c Region -pt bar
         ```
     *   **Key Options:**
-        *   `--file1 FILE_PATH`: (Required) Path to the first CSV dataset (e.g., baseline or real data).
-        *   `--file2 FILE_PATH`: (Required) Path to the second CSV dataset (e.g., synthetic data).
-        *   `--columns "COL_LIST"`: (Required) Comma-separated string of column names to compare.
-    *   **Output:** The command prints a human-readable text report to the console, showing side-by-side metrics for each compared column. Metrics include mean, std, median, min, max, null counts for numerical columns, and unique counts, mode, mode frequency, null counts for categorical columns. The report also indicates the comparison type (e.g., numerical, categorical) and data types of the columns in each file.
+        *   `--input-file FILEPATH, -i FILEPATH`: (Required) Path to the input CSV data file.
+        *   `--column-name TEXT, -c TEXT`: (Required) Name of the column to plot.
+        *   `--plot-type [hist|bar|kde], -pt [hist|bar|kde]`: Type of plot to generate (default: `hist`).
+        *   `--output-file FILEPATH, -o FILEPATH`: (Optional) Path to save the plot image. If not provided, the plot will be displayed interactively (requires a GUI backend for matplotlib).
+        *   `--title TEXT, -t TEXT`: (Optional) Custom title for the plot.
+        *   `--bins INT`: (Optional, default: 30) Number of bins to use for histograms.
+        *   `--normalize / --no-normalize`: (Optional, default: True for normalize) For bar plots, whether to show proportions (normalized) or raw counts.
 
 ---
 ### Workflow Example: Generating a Population with IPF using StatsNZ Aggregate Data

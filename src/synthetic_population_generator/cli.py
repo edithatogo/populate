@@ -9,8 +9,8 @@ import pandas as pd
 # It's good practice to get a logger for the CLI module itself.
 # The actual setup_logging will be called by each command based on config.
 logger = logging.getLogger(__name__)
-import json
-
+import json # Moved to top
+import yaml # For loading seed parameters YAML
 
 # Make sure IPFSynthesizer is imported
 from .ipf_synthesizer import IPFSynthesizer
@@ -1056,5 +1056,92 @@ def compare_data(ctx, file1, file2, columns):
         logger.error(f"An unexpected error occurred during 'compare-data': {e}", exc_info=True)
         click.secho(f"Error: Could not compare data. Check logs for details.", fg="red", err=True)
         click.echo(f"Exception: {type(e).__name__}: {e}", err=True)
+        ctx.exit(1)
+
+# --- New Command: plot-column ---
+from . import visualization as vis
+import matplotlib.pyplot as plt
+
+@populate.command("plot-column")
+@click.option('--input-file', '-i',
+              type=click.Path(exists=True, dir_okay=False, readable=True),
+              required=True,
+              help="Path to the input CSV data file.")
+@click.option('--column-name', '-c',
+              type=str,
+              required=True,
+              help="Name of the column to plot.")
+@click.option('--plot-type', '-pt',
+              type=click.Choice(['hist', 'bar', 'kde'], case_sensitive=False),
+              default='hist', show_default=True,
+              help="Type of plot to generate.")
+@click.option('--output-file', '-o',
+              type=click.Path(dir_okay=False, writable=True, resolve_path=True),
+              default=None,
+              help="Path to save the plot image. If not provided, plot will be shown interactively (requires GUI backend).")
+@click.option('--title', '-t', default=None, type=str, help="Custom title for the plot.")
+@click.option('--bins', default=30, show_default=True, type=int, help="Number of bins (for histogram).")
+@click.option('--normalize/--no-normalize', default=True, show_default=True, help="Normalize bar plot (proportions vs. counts).")
+@click.pass_context
+def plot_column(ctx, input_file, column_name, plot_type, output_file, title, bins, normalize):
+    """
+    Generate and display/save a plot for a specified column from a CSV file.
+    """
+    logger.info(f"Executing 'plot-column'. File: {input_file}, Column: {column_name}, Type: {plot_type}, Output: {output_file if output_file else 'Display'}")
+
+    try:
+        click.echo(f"Loading data from '{input_file}'...")
+        df = pd.read_csv(input_file)
+        if df.empty:
+            click.secho(f"Warning: Input file '{input_file}' is empty. Cannot generate plot.", fg="yellow")
+            return
+
+        if column_name not in df.columns:
+            click.secho(f"Error: Column '{column_name}' not found in '{input_file}'.", fg="red", err=True)
+            ctx.exit(1)
+
+        series_to_plot = df[column_name]
+        click.echo(f"Generating {plot_type} plot for column '{column_name}'...")
+
+        fig = None
+        plot_title = title if title else f"{plot_type.capitalize()} of {column_name}"
+
+        if plot_type == 'hist':
+            fig = vis.plot_histogram_comparison(series1=series_to_plot, column_name=column_name, bins=bins, title=plot_title, save_path=output_file if output_file else None)
+        elif plot_type == 'bar':
+            fig = vis.plot_categorical_bar_comparison(series1=series_to_plot, column_name=column_name, title=plot_title, normalize=normalize, save_path=output_file if output_file else None)
+        elif plot_type == 'kde':
+            fig = vis.plot_kde_comparison(series1=series_to_plot, column_name=column_name, title=plot_title, save_path=output_file if output_file else None)
+
+        if fig and not output_file:
+            try:
+                plt.show()
+                click.echo("Plot displayed. Close plot window to continue.")
+            except Exception as e: # Catch errors if plt.show() fails (e.g. no GUI backend)
+                logger.error(f"Could not display plot interactively: {e}", exc_info=True)
+                click.secho(f"Warning: Could not display plot. Your environment might not support GUI output for plots. "
+                            f"Consider using the --output-file option to save the plot. Error: {e}", fg="yellow")
+        elif output_file:
+            click.secho(f"Plot saved to '{output_file}'.", fg="green")
+
+        if fig: # Close the figure to free memory, especially if not shown or saved by vis function itself
+             plt.close(fig)
+
+
+    except FileNotFoundError: # Should be caught by click.Path
+        logger.error(f"Input file not found: {input_file}", exc_info=True)
+        click.secho(f"Error: Input file '{input_file}' not found.", fg="red", err=True)
+        ctx.exit(1)
+    except pd.errors.EmptyDataError:
+        logger.error(f"Input file '{input_file}' is empty or unreadable.", exc_info=True)
+        click.secho(f"Error: Input file '{input_file}' is empty or contains no valid CSV data.", fg="red", err=True)
+        ctx.exit(1)
+    except KeyError: # Already handled above, but as a safeguard
+        logger.error(f"Column '{column_name}' not found in '{input_file}'.", exc_info=True)
+        click.secho(f"Error: Column '{column_name}' not found.", fg="red", err=True) # Redundant due to above check
+        ctx.exit(1)
+    except Exception as e:
+        logger.error(f"An unexpected error occurred during 'plot-column': {e}", exc_info=True)
+        click.secho(f"Error: Could not generate plot. Check logs for details. Error: {e}", fg="red", err=True)
         ctx.exit(1)
 ```
