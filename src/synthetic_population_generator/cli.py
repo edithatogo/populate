@@ -57,6 +57,8 @@ def populate(ctx, config_file, log_level):
 
 # Import AttributeEnhancer
 from .attribute_enhancer import AttributeEnhancer, AttributeEnhancerError
+# Import Evaluation components
+from .evaluation import generate_evaluation_report, EvaluationError
 
 
 @populate.command("list-collections")
@@ -822,6 +824,109 @@ def enhance_attributes(ctx, input_pop, config, output_pop):
     except Exception as e:
         logger.error(f"An unexpected error occurred during 'enhance-attributes': {e}", exc_info=True)
         click.secho(f"Error: Could not enhance attributes. Check logs for details.", fg="red", err=True)
+        click.echo(f"Exception: {type(e).__name__}: {e}", err=True)
+        ctx.exit(1)
+
+@populate.command("evaluate")
+@click.option('--real-data',
+              type=click.Path(exists=True, dir_okay=False, readable=True),
+              required=True, metavar='REAL_DATA_CSV',
+              help="Path to the CSV file containing the real (ground truth) data.")
+@click.option('--synthetic-data',
+              type=click.Path(exists=True, dir_okay=False, readable=True),
+              required=True, metavar='SYNTHETIC_DATA_CSV',
+              help="Path to the CSV file containing the synthetic data to be evaluated.")
+@click.option('--metadata', '-m',
+              type=click.Path(exists=True, dir_okay=False, readable=True),
+              default=None, metavar='SDV_METADATA_JSON',
+              help="Optional path to an SDV metadata JSON file corresponding to the real data. "
+                   "If not provided, metadata will be auto-detected.")
+@click.option('--cohort-definitions', '-cd',
+              type=click.Path(exists=True, dir_okay=False, readable=True),
+              default=None, metavar='COHORT_DEF_JSON',
+              help="Optional path to a JSON file defining cohorts for targeted evaluation. "
+                   "Format: a dictionary where keys are cohort names and values are filter condition dicts.")
+@click.option('--report-html', '-rh',
+              type=click.Path(dir_okay=False, writable=True, resolve_path=True),
+              default=None, metavar='HTML_REPORT_PATH',
+              help="Optional path to save the detailed evaluation report as an HTML file.")
+@click.option('--output-json-metrics', '-ojm',
+              type=click.Path(dir_okay=False, writable=True, resolve_path=True),
+              default=None, metavar='JSON_METRICS_PATH',
+              help="Optional path to save all computed evaluation metrics as a JSON file.")
+@click.pass_context
+def evaluate(ctx, real_data, synthetic_data, metadata, cohort_definitions,
+             report_html, output_json_metrics):
+    """
+    Evaluates the quality of synthetic data against real data using SDV metrics.
+
+    Compares a synthetic dataset to a real dataset, optionally using provided SDV
+    metadata. It can generate an HTML report with detailed metrics and visualizations,
+    save raw metrics to a JSON file, and perform cohort-specific evaluations if
+    cohort definitions are provided. If no output file paths are specified, a summary
+    of key overall scores is printed to the console.
+    """
+    logger.info(f"Executing 'evaluate'. Real data: {real_data}, Synthetic data: {synthetic_data}")
+    if metadata: logger.info(f"Using metadata file: {metadata}")
+    if cohort_definitions: logger.info(f"Using cohort definitions file: {cohort_definitions}")
+    if report_html: logger.info(f"HTML report will be saved to: {report_html}")
+    if output_json_metrics: logger.info(f"JSON metrics will be saved to: {output_json_metrics}")
+
+    try:
+        click.echo("Loading real data...")
+        real_df = pd.read_csv(real_data)
+        if real_df.empty:
+            click.secho(f"Error: Real data file '{real_data}' is empty.", fg="red", err=True)
+            ctx.exit(1)
+
+        click.echo("Loading synthetic data...")
+        synthetic_df = pd.read_csv(synthetic_data)
+        if synthetic_df.empty:
+            click.secho(f"Error: Synthetic data file '{synthetic_data}' is empty.", fg="red", err=True)
+            ctx.exit(1)
+
+        click.echo("Starting data evaluation process...")
+        summary_metrics = generate_evaluation_report(
+            real_df=real_df,
+            synthetic_df=synthetic_df,
+            sdv_metadata_path=metadata, # Pass path, evaluation module handles loading
+            cohort_definitions_path=cohort_definitions, # Pass path
+            report_html_path=report_html,
+            output_json_metrics_path=output_json_metrics
+        )
+
+        if not report_html and not output_json_metrics:
+            click.echo("\n--- Evaluation Summary ---")
+            if summary_metrics.get("overall_quality_score") is not None:
+                click.echo(f"Overall SDV Quality Score: {summary_metrics['overall_quality_score']:.4f}")
+            else:
+                click.echo("Overall SDV Quality Score: Not available (check logs for details).")
+
+            if "cohorts_evaluated_count" in summary_metrics:
+                click.echo(f"Cohorts Evaluated: {summary_metrics['cohorts_evaluated_count']}")
+            if "cohorts_skipped_count" in summary_metrics and summary_metrics['cohorts_skipped_count'] > 0:
+                click.echo(f"Cohorts Skipped (due to empty data): {summary_metrics['cohorts_skipped_count']}")
+            if "cohorts_error_count" in summary_metrics and summary_metrics['cohorts_error_count'] > 0:
+                click.echo(f"Cohorts with Evaluation Errors: {summary_metrics['cohorts_error_count']}")
+            click.echo("\nFor detailed metrics, use --report-html and/or --output-json-metrics options.")
+
+        click.secho("Evaluation process finished successfully.", fg="green")
+
+    except FileNotFoundError as e: # Should be caught by click.Path for main data/config files
+        logger.error(f"File not found: {e.filename}", exc_info=True)
+        click.secho(f"Error: File not found - {e.filename}", fg="red", err=True)
+        ctx.exit(1)
+    except pd.errors.EmptyDataError as e: # If files become empty after initial check by Click
+        logger.error(f"One of the data files is empty or unreadable: {e}", exc_info=True)
+        click.secho(f"Error: A data file is empty or contains no valid CSV data. Details: {e}", fg="red", err=True)
+        ctx.exit(1)
+    except EvaluationError as eval_err:
+        logger.error(f"EvaluationError: {eval_err}", exc_info=True)
+        click.secho(f"Error during evaluation: {eval_err}", fg="red", err=True)
+        ctx.exit(1)
+    except Exception as e:
+        logger.error(f"An unexpected error occurred during 'evaluate': {e}", exc_info=True)
+        click.secho(f"Error: Could not complete evaluation. Check logs for details.", fg="red", err=True)
         click.echo(f"Exception: {type(e).__name__}: {e}", err=True)
         ctx.exit(1)
 

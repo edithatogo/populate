@@ -448,6 +448,72 @@ Compares specified columns between two DataFrames and returns a dictionary of me
 
 ---
 
+## `src.synthetic_population_generator.evaluation`
+
+This module provides tools for evaluating the quality of synthetic data against real data,
+leveraging the SDV library's evaluation metrics and reports. It supports overall
+dataset evaluation as well as targeted evaluation of specific cohorts.
+
+### Function `generate_evaluation_report`
+
+```python
+generate_evaluation_report(
+    real_df: pd.DataFrame,
+    synthetic_df: pd.DataFrame,
+    sdv_metadata_path: str = None,
+    cohort_definitions_path: str = None,
+    report_html_path: str = None,
+    output_json_metrics_path: str = None
+) -> dict
+```
+
+Generates a comprehensive evaluation comparing synthetic data to real data.
+It can produce an HTML report (currently placeholder), a JSON file with detailed metrics,
+and can perform evaluations on specified cohorts.
+
+**Parameters:**
+
+*   `real_df` (pd.DataFrame): DataFrame containing the real (ground truth) data.
+*   `synthetic_df` (pd.DataFrame): DataFrame containing the synthetic data to be evaluated.
+*   `sdv_metadata_path` (str, optional): Path to an SDV metadata JSON file. If not provided,
+                                       metadata will be auto-detected from `real_df`.
+*   `cohort_definitions_path` (str, optional): Path to a JSON file defining cohorts for
+                                             targeted evaluation. The JSON should be a dictionary
+                                             where keys are cohort names and values are filter
+                                             condition dictionaries compatible with
+                                             `utils.filter_dataframe`.
+*   `report_html_path` (str, optional): Path to save the generated HTML report.
+                                        (Note: Full HTML report generation with plots is currently
+                                        a placeholder; a basic HTML file with JSON dump of metrics
+                                        will be created).
+*   `output_json_metrics_path` (str, optional): Path to save detailed evaluation metrics
+                                               as a JSON file.
+
+**Returns:**
+
+*   `dict`: A summary dictionary containing key overall quality metrics from the full dataset
+            evaluation (e.g., `{"overall_quality_score": 0.85}`). If cohort evaluations
+            are performed, it may also include counts of evaluated/skipped/errored cohorts.
+            If no file output paths (`report_html_path`, `output_json_metrics_path`) are
+            provided, this summary is intended for console display by the CLI.
+
+**Raises:**
+
+*   `EvaluationError`: If critical issues occur during the evaluation process, such as
+                       empty input data or failure to load essential configuration.
+*   `FileNotFoundError`: If specified file paths (e.g., for metadata or cohort definitions)
+                         are not found.
+*   `json.JSONDecodeError`: If cohort definition file is not valid JSON.
+
+### Exception `EvaluationError`
+```python
+EvaluationError
+```
+Custom exception raised for errors specific to the evaluation module.
+
+
+---
+
 ## `src.synthetic_population_generator.attribute_enhancer`
 
 This module provides tools for enhancing an existing population dataset by synthesizing

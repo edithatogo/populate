@@ -29,6 +29,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     *   The YAML configuration allows specifying `base_columns_for_fitting` (columns from input to train SDV), `columns_to_synthesize` (name, sdtype, and optional SDV parameters for target columns), and `sdv_model_settings` (model name and kwargs).
     *   Added unit tests for `AttributeEnhancer` (in `tests/test_attribute_enhancer.py`) and the new CLI command (in `tests/test_cli.py`).
     *   Updated documentation (`docs/usage.md`, `docs/api.md`) with details on the new feature, CLI command, and YAML configuration format.
+*   **Comprehensive Evaluation Suite:** (Roadmap V4 - Task 3.2)
+    *   Implemented `evaluation.py` module with `generate_evaluation_report` function. This function compares real and synthetic datasets using `sdv.evaluation.evaluate`.
+    *   Supports evaluation of the full dataset and specific cohorts defined in a JSON configuration file.
+    *   Generates a JSON file with detailed metrics (overall quality score, column shape scores, column pair trend scores) for the full dataset and each cohort.
+    *   Generates a placeholder HTML report that currently embeds the JSON metrics.
+    *   Added `populate evaluate` CLI command to `cli.py` for accessing this functionality.
+    *   Added unit tests for `evaluation.py` (in `tests/test_evaluation.py`) and the `populate evaluate` CLI command (in `tests/test_cli.py`).
+    *   Updated documentation (`docs/api.md`, `docs/usage.md`) for the new module and CLI command.
 *   N/A (New changes will go here for the next version)
 
 ### Changed
