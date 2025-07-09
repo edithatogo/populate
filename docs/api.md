@@ -713,5 +713,136 @@ Plots one or two bar charts for categorical data comparison, showing frequencies
 
 ---
 
+## `src.synthetic_population_generator.data_access_layer`
+
+This module introduces an abstraction layer for interacting with various data sources,
+aiming to provide a standardized way to query and retrieve data.
+
+### Exception `DAALError`
+
+```python
+DAALError(Exception)
+```
+Custom exception for Data Access Abstraction Layer (DAAL) specific errors.
+
+### Data Classes
+
+These `TypedDict` classes define standardized structures for DAAL interactions.
+
+*   **`DatasetInfo`**: Basic information about a discoverable dataset.
+    ```python
+    class DatasetInfo(TypedDict):
+        id: str
+        name: str
+        description: Optional[str]
+        source: str
+    ```
+
+*   **`DatasetDimension`**: Information about a single dimension in a dataset.
+    ```python
+    class DatasetDimension(TypedDict):
+        id: str
+        name: str
+        codes: Optional[List[Dict[str, str]]] # e.g., [{'code': 'c1', 'label': 'Code 1'}]
+    ```
+
+*   **`DatasetMeasure`**: Information about a single measure in a dataset.
+    ```python
+    class DatasetMeasure(TypedDict):
+        id: str
+        name: str
+        unit: Optional[str]
+    ```
+
+*   **`DatasetDetails`**: Detailed metadata for a specific dataset.
+    ```python
+    class DatasetDetails(TypedDict):
+        id: str
+        name: str
+        description: Optional[str]
+        source: str
+        dimensions: Optional[List[DatasetDimension]]
+        measures: Optional[List[DatasetMeasure]]
+    ```
+
+*   **`StandardizedQuery`**: A structure for querying data. Fields are optional.
+    ```python
+    class StandardizedQuery(TypedDict, total=False):
+        dataset_id: str # Typically required
+        dimensions: Optional[List[str]]
+        measures: Optional[List[str]]
+        filters: Optional[Dict[str, Any]] # e.g., {"Year": 2023, "Age": {"min": 18}}
+        time_period: Optional[Dict[str, str]] # e.g., {"start": "2020", "end": "2022"}
+        source_hint: Optional[str] # e.g., "StatsNZ", "ABS"
+        limit: Optional[int]
+    ```
+
+### Abstract Class `AbstractDataProvider`
+
+```python
+AbstractDataProvider(ABC)
+```
+Abstract Base Class defining the common interface for data provider adapters.
+
+**Abstract Methods:**
+
+*   `get_data(self, query: StandardizedQuery) -> pd.DataFrame`
+    *   Fetches data based on a `StandardizedQuery`.
+    *   Returns: A pandas DataFrame.
+    *   Raises: `DAALError` or `NotImplementedError`.
+
+*   `list_datasets(self, filters: Optional[Dict[str, Any]] = None) -> List[DatasetInfo]`
+    *   Lists available datasets. (Note: Complex to generalize, may be stubbed).
+    *   Returns: List of `DatasetInfo`.
+    *   Raises: `DAALError`.
+
+*   `get_dataset_details(self, dataset_id: str) -> DatasetDetails`
+    *   Retrieves detailed metadata for a dataset. (Note: Complex, may be stubbed).
+    *   Returns: `DatasetDetails` object.
+    *   Raises: `DAALError`.
+
+
+### Class `StatsNZAdapter`
+
+```python
+StatsNZAdapter(api_client: StatsNZAPIClient)
+```
+Adapter for the StatsNZ OData API, implementing `AbstractDataProvider`.
+
+**Parameters:**
+*   `api_client` (StatsNZAPIClient): An instance of `StatsNZAPIClient`.
+
+**Methods:**
+
+*   `get_data(self, query: StandardizedQuery) -> pd.DataFrame`
+    *   Translates a `StandardizedQuery` to OData parameters and fetches data using the `StatsNZAPIClient`.
+    *   Supports translation for `dataset_id` (as collection name), `dimensions`/`measures` (to `$select`), `filters` and `time_period` (to `$filter`), and `limit` (to `$top`).
+    *   The filter translation is basic and handles simple equality, list-based OR conditions, and basic ranges (`min`/`max`).
+
+*   `list_datasets(self, filters: Optional[Dict[str, Any]] = None) -> List[DatasetInfo]`
+    *   (Basic Implementation) Calls the underlying `StatsNZAPIClient.list_collections()` and maps the result to `DatasetInfo` objects.
+
+*   `get_dataset_details(self, dataset_id: str) -> DatasetDetails`
+    *   (Not Implemented) Currently raises `NotImplementedError`. Full OData $metadata parsing is required for a complete implementation.
+
+### Factory Function `get_data_provider`
+
+```python
+get_data_provider(source_name: str, config: Dict[str, Any]) -> AbstractDataProvider
+```
+Factory to get an instance of a data provider adapter.
+
+**Parameters:**
+*   `source_name` (str): Name of the data source (e.g., "StatsNZ"). Case-insensitive.
+*   `config` (Dict[str, Any]): Application configuration dictionary.
+
+**Returns:**
+*   An instance implementing `AbstractDataProvider` (e.g., `StatsNZAdapter`).
+
+**Raises:**
+*   `DAALError`: If `source_name` is unknown or adapter initialization fails.
+
+---
+
 *This API reference will be updated as the project evolves and new features are added.*
 ```

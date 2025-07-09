@@ -64,6 +64,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     *   Added `populate plot-column` CLI command to generate and save/display plots for a single column from a CSV.
     *   Included basic unit tests for plotting functions and the CLI command.
     *   Updated `docs/api.md` and `docs/usage.md` with documentation for these features.
+*   **Data Access Layer (Phase 1 - Core & StatsNZ Adapter):** (Roadmap V4 - New Task 4.3 Implementation)
+    *   Created `src/synthetic_population_generator/data_access_layer.py`.
+    *   Defined core abstractions: `AbstractDataProvider` (ABC), `StandardizedQuery`, `DatasetInfo`, `DatasetDetails` (TypedDicts), and `DAALError` exception.
+    *   Implemented a prototype `StatsNZAdapter(AbstractDataProvider)`:
+        *   Includes `get_data` method with translation of `StandardizedQuery` to OData parameters for aggregate data fetching.
+        *   Includes a basic `list_datasets` method (pass-through to client's `list_collections`).
+        *   Stubbed `get_dataset_details` method (raises `NotImplementedError`).
+    *   Implemented `get_data_provider` factory function to instantiate adapters (currently supports "StatsNZ").
+    *   Added unit tests in `tests/test_data_access_layer.py` for data classes, `StatsNZAdapter` (mocking `StatsNZAPIClient`), and the factory.
+    *   Updated `docs/api.md` with documentation for the new module and its components.
+    *   Added a section to `docs/usage.md` with a programmatic example of using the DAAL.
 *   N/A (New changes will go here for the next version)
 
 ### Changed
