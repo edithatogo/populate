@@ -75,6 +75,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     *   Added unit tests in `tests/test_data_access_layer.py` for data classes, `StatsNZAdapter` (mocking `StatsNZAPIClient`), and the factory.
     *   Updated `docs/api.md` with documentation for the new module and its components.
     *   Added a section to `docs/usage.md` with a programmatic example of using the DAAL.
+*   **Data Access Layer (Phase 1 - ABSApiAdapter):** (Roadmap V4 - New Task 4.3 Implementation)
+    *   Implemented `ABSApiAdapter(AbstractDataProvider)` in `src/synthetic_population_generator/data_access_layer.py`.
+        *   Translates `StandardizedQuery` (dataset_id, dimensions for series_key, time_period) to parameters for `ABSApiClient`.
+        *   Focuses on fetching base datasets, with complex filtering or measure selection often being post-fetch tasks for SDMX.
+        *   Includes stubbed `list_datasets` and `get_dataset_details` methods, guiding users to ABS website for discovery.
+    *   Updated `get_data_provider` factory in `data_access_layer.py` to support "ABS", instantiating `ABSApiClient` and `ABSApiAdapter`.
+    *   Added unit tests in `tests/test_data_access_layer.py` for `ABSApiAdapter` (parameter translation, data fetching mocks, stubbed methods) and factory updates.
+    *   Updated `docs/api.md` with `ABSApiAdapter` documentation and `docs/usage.md` with a DAAL/ABS example.
 *   N/A (New changes will go here for the next version)
 
 ### Changed
