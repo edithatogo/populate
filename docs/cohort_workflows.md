@@ -121,90 +121,22 @@ To filter by age range and region, you might need to apply filters sequentially 
 #   "Region": "Urban"
 # }
 # For this example, let's use sequential filtering for clarity with current tool capabilities,
-# or use a single JSON file with multiple conditions if that's preferred for management.
+# especially for applying a range filter on a single column like 'Age'.
 
-# Option 1: Sequential filtering (as previously shown, clear for current capabilities)
-populate filter-data initial_seed.csv -o temp_age_gte18.csv -c '{"Age": [">=", 18]}'
-populate filter-data temp_age_gte18.csv -o temp_age_lte39.csv -c '{"Age": ["<=", 39]}'
-populate filter-data temp_age_lte39.csv -o seed_young_urban.csv -c '{"Region": "Urban"}'
+# The `filter_dataframe` utility (used by `populate filter-data`) applies AND logic
+# for conditions on *different* columns. To achieve an age range (e.g., Age >= 18 AND Age <= 39),
+# the most straightforward approach with the current tool is to filter sequentially.
 
-# Option 2: Using a single conditions file (`filters_young_urban.json`)
-# Create `filters_young_urban.json` with content:
-# {
-#   "Age_min": [">=", 18],
-#   "Age_max": ["<=", 39],
-#   "Region": "Urban"
-# }
-# Then, assuming your seed data has columns named "Age_min" and "Age_max" that are copies of "Age",
-# or more practically, you'd filter sequentially or ensure your `filter_dataframe` can handle
-# multiple conditions on the same actual column name if the JSON was structured like:
-# {"Age": [[">=", 18], ["<=", 39]], "Region": "Urban"} -> This requires filter_dataframe to support such constructs.
-#
-# Given current `filter_dataframe`, to use a single file for all conditions for this cohort,
-# it's best if the conditions naturally AND (i.e., different columns, or sequentially applied).
-# Let's make a conditions file `young_urban_conditions.json`:
-# {
-#   "Age_min_placeholder_for_sequential_filter1": [">=", 18],
-#   "Age_max_placeholder_for_sequential_filter2": ["<=", 39],
-#   "Region_filter3": "Urban"
-# }
-# The above JSON isn't ideal for a single call. The most robust documented way currently is sequential:
-#
-# So, sticking to sequential for clarity or a single file if conditions are on different columns:
-#
-# Create `young_urban_filters.json` with:
-# { "Region": "Urban" }
-#
-# And then:
-# populate filter-data initial_seed.csv -o temp_age_gte18.csv -c '{"Age": [">=", 18]}'
-# populate filter-data temp_age_gte18.csv -o temp_age_lte39.csv -c '{"Age": ["<=", 39]}'
-# populate filter-data temp_age_lte39.csv -o seed_young_urban.csv -cf young_urban_filters.json
-
-# For simplicity and directness with the new --conditions-file, let's assume a JSON file
-# that applies all conditions that can be ANDed by filter_dataframe in one go.
-# If Age >=18 AND Age <=39 is required, it's often cleaner to do it sequentially with the current filter_dataframe.
-# However, if we had separate columns or a more advanced filter_dataframe, a single file would be great.
-# Let's stick to the sequential example for filtering age ranges as it's unambiguous with current tools,
-# then use --conditions-file for the region filter.
-
-# Create `urban_filter.json`:
-# {
-#   "Region": "Urban"
-# }
-#
-# Then the sequence:
-populate filter-data initial_seed.csv -o temp_age_gte18.csv -c '{"Age": [">=", 18]}'
-populate filter-data temp_age_gte18.csv -o temp_age_lte39.csv -c '{"Age": ["<=", 39]}'
-populate filter-data temp_age_lte39.csv -o seed_young_urban.csv -cf config/filters/young_urban_region_filter.json
-# (Assuming you create a file `config/filters/young_urban_region_filter.json` with `{"Region": "Urban"}`)
-# For the example to be self-contained without assuming file creation, the original sequential approach is clearer.
-# Reverting to the original clear sequential example, and noting the --conditions-file option.
-
-# The current filter_dataframe applies conditions for different columns with AND logic.
-# For a range on a single column like Age, sequential filtering is clearest:
-populate filter-data initial_seed.csv -o temp_age_min_filtered_young.csv -c '{"Age": [">=", 18]}'
-populate filter-data temp_age_min_filtered_young.csv -o temp_young_seed_for_region_filter.csv -c '{"Age": ["<=", 39]}'
-
-# Now, use --conditions-file for the region filter.
-# Create a file, e.g., `urban_region_filter.json`, with content:
-# {
-#   "Region": "Urban"
-# }
-# Then run:
-# populate filter-data temp_young_seed_for_region_filter.csv -o seed_young_urban.csv -cf urban_region_filter.json
-#
-# To keep the example runnable without asking user to create files, we'll stick to -c for simple cases,
-# but add a note about using -cf for more complex, managed conditions.
-# The example for range filtering remains sequential.
 populate filter-data initial_seed.csv -o temp_age_min_filtered_young.csv -c '{"Age": [">=", 18]}'
 populate filter-data temp_age_min_filtered_young.csv -o temp_young_seed.csv -c '{"Age": ["<=", 39]}'
-# For the region filter, we could use -c '{"Region": "Urban"}' or -cf with a file.
+# Now filter by Region. This could also use --conditions-file if preferred.
 populate filter-data temp_young_seed.csv -o seed_young_urban.csv -c '{"Region": "Urban"}'
-# Note: For more complex or reusable sets of conditions, using the --conditions-file option is recommended.
-# For example, if you had `young_urban_conditions.json` with `{"Age_min": [">=", 18], "Age_max": ["<=", 39], "Region": "Urban"}`,
-# and your `filter_dataframe` utility was enhanced to handle "Age_min" and "Age_max" by mapping them to "Age",
-# or if your seed data had these as separate proxy columns, you could do it in one step.
-# With current tools, sequential is clearest for ranges on the same column.
+
+# Note: For managing more complex or reusable sets of filter conditions,
+# using the --conditions-file option with a JSON file is highly recommended.
+# For instance, if you had a file `config/filters/urban_filter.json` with `{"Region": "Urban"}`,
+# the last step could be:
+# populate filter-data temp_young_seed.csv -o seed_young_urban.csv -cf config/filters/urban_filter.json
 ```
 This results in `seed_young_urban.csv`.
 

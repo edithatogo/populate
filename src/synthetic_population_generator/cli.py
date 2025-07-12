@@ -9,8 +9,8 @@ import pandas as pd
 # It's good practice to get a logger for the CLI module itself.
 # The actual setup_logging will be called by each command based on config.
 logger = logging.getLogger(__name__)
-import json
-
+import json # Moved to top
+import yaml # For loading seed parameters YAML
 
 # Make sure IPFSynthesizer is imported
 from .ipf_synthesizer import IPFSynthesizer
@@ -183,13 +183,18 @@ def filter_data(ctx, input_csv_path, output_file, conditions, conditions_file):
     """
     Filters rows from a CSV file based on JSON-defined conditions provided either as a string or from a file, and saves the filtered data to a new CSV file.
     
+    Conditions can be provided either as a direct JSON string via --conditions or from a JSON file via --conditions-file.
+    One of these two options must be provided.
+
     Parameters:
         input_csv_path (str): Path to the input CSV file to be filtered.
         output_file (str): Path where the filtered CSV will be saved.
         conditions (str, optional): JSON string specifying filter conditions as a dictionary.
         conditions_file (str, optional): Path to a JSON file specifying filter conditions.
     
-    The filter conditions must be a valid JSON object mapping column names to filter operations and values. Exactly one of `conditions` or `conditions_file` must be provided. If the input file is empty or malformed, an empty output file is created or an error is reported.
+    The conditions (from string or file) must be a valid JSON object where each key is a column name
+    and each value is a filter operation and value (e.g., '{"age": [">", 25]}').
+    If the input file is empty or malformed, an empty output file is created or an error is reported.
     """
     if not conditions and not conditions_file:
         msg = "Error: Either --conditions or --conditions-file must be provided."
@@ -296,24 +301,8 @@ def fetch_abs_data(ctx, dataflow_id, output_file, agency_id, series_key,
                    first_n_observations, last_n_observations,
                    dimension_at_observation, detail, output_format):
     """
-                   Fetch data from an Australian Bureau of Statistics (ABS) dataflow and save it in CSV or JSON format.
-                   
-                   Parameters:
-                       dataflow_id (str): The ABS dataflow identifier to query.
-                       output_file (str): Path to save the fetched data.
-                       agency_id (str): ABS agency identifier.
-                       series_key (str): Series key specifying the data series to fetch.
-                       start_period (str): Optional. Filter for data starting from this period.
-                       end_period (str): Optional. Filter for data up to this period.
-                       updated_after (str): Optional. Only include data updated after this date.
-                       first_n_observations (int): Optional. Limit to the first N observations.
-                       last_n_observations (int): Optional. Limit to the last N observations.
-                       dimension_at_observation (str): Optional. Specifies dimension representation at observation.
-                       detail (str): Optional. Level of detail to retrieve.
-                       output_format (str): Output format, either 'csv' or 'json'.
-                   
-                   The function queries the ABS API using the provided parameters and saves the resulting data to the specified file. If no data is returned, a warning is displayed. Handles ABS API errors, unsupported features, and unexpected exceptions with user-friendly messages and appropriate exit codes.
-                   """
+    Fetches data from a specified Australian Bureau of Statistics (ABS) dataflow.
+    """
     config = ctx.obj['CONFIG']
     logger.info(f"Executing 'fetch-abs-data' for dataflow '{dataflow_id}'. Output: {output_file}, Format: {output_format}")
 
@@ -708,7 +697,10 @@ def combine_datasets(ctx, input_file, output_file, add_source_column):
     """
     Combine multiple CSV files into a single CSV by vertical concatenation.
     
-    Each input file is loaded as a DataFrame and combined. Optionally, a source column can be added to indicate the origin file index for each row. Files that are empty or malformed are skipped. The combined dataset is saved to the specified output file.
+    Each input file is loaded as a DataFrame and combined. If --add-source-column is used,
+    a new column is added indicating the origin of each row based on the input file's order (0-indexed).
+    Missing values are filled with NaN where columns do not align. Files with no columns are skipped.
+    The resulting combined dataset is saved to the specified output file.
     """
     logger.info(f"Executing 'combine-datasets'. Inputs: {len(input_file)} files, Output: {output_file}, Source Column: {add_source_column if add_source_column else 'No'}")
 
@@ -786,14 +778,17 @@ def combine_datasets(ctx, input_file, output_file, add_source_column):
 @click.pass_context
 def enhance_attributes(ctx, input_pop, config, output_pop):
     """
-    Enhances a population dataset by synthesizing or re-synthesizing specified attributes using SDV models, based on a YAML configuration.
-    
-    Parameters:
-        input_pop (str): Path to the input CSV file containing the base population.
-        config (str): Path to the YAML configuration file specifying columns to use, attributes to synthesize, and SDV model settings.
-        output_pop (str): Path to save the enhanced population CSV file.
-    
-    The output CSV contains the original population data with the newly synthesized or enhanced attributes as defined in the configuration.
+    Enhances an existing population dataset by synthesizing additional attributes or
+    re-synthesizing existing ones using SDV models.
+
+    This command takes a base population CSV (e.g., from IPF), and a YAML
+    configuration file that specifies:
+    1. Which columns from the base population to use for fitting an SDV model.
+    2. Which columns to synthesize (these can be new columns or existing ones to be overwritten).
+    3. SDV model settings (model name and keyword arguments).
+
+    The output is a new CSV file containing the original population with the
+    newly synthesized/enhanced attributes.
     """
     logger.info(f"Executing 'enhance-attributes'. Input population: {input_pop}, Config: {config}, Output: {output_pop}")
 
@@ -864,10 +859,14 @@ def enhance_attributes(ctx, input_pop, config, output_pop):
 def evaluate(ctx, real_data, synthetic_data, metadata, cohort_definitions,
              report_html, output_json_metrics):
     """
-             Evaluate the quality of synthetic data against real data using SDV metrics.
-             
-             Compares a synthetic dataset to a real dataset, optionally using SDV metadata and cohort definitions. Generates an HTML report and/or a JSON file with detailed evaluation metrics if output paths are provided. If no output files are specified, prints a summary of key scores to the console.
-             """
+    Evaluates the quality of synthetic data against real data using SDV metrics.
+
+    Compares a synthetic dataset to a real dataset, optionally using provided SDV
+    metadata. It can generate an HTML report with detailed metrics and visualizations,
+    save raw metrics to a JSON file, and perform cohort-specific evaluations if
+    cohort definitions are provided. If no output file paths are specified, a summary
+    of key overall scores is printed to the console.
+    """
     logger.info(f"Executing 'evaluate'. Real data: {real_data}, Synthetic data: {synthetic_data}")
     if metadata: logger.info(f"Using metadata file: {metadata}")
     if cohort_definitions: logger.info(f"Using cohort definitions file: {cohort_definitions}")
@@ -940,61 +939,44 @@ if __name__ == '__main__':
     populate()
 
 # --- New Command: compare-data ---
-from .comparison import compare_columns # Import the comparison function
+from .comparison import compare_columns as compare_columns_util # Import the comparison function
 
 def format_comparison_results_text(results: dict) -> str:
     """
     Format column comparison results into a readable text report.
-    
-    Parameters:
-        results (dict): A dictionary containing comparison metrics for each column, including types, metrics for each file, and any error messages.
-    
-    Returns:
-        str: A formatted string summarizing the comparison of specified columns between two datasets, including metrics and error messages where applicable.
     """
     output_lines = ["\n--- Column Comparison Report ---"]
 
     for col_name, data in results.items():
-        output_lines.append(f"\nColumn: '{col_name}' (Type: {data.get('type', 'N/A')})")
-        output_lines.append("-" * (len(col_name) + 18)) # Dynamic underline
+        output_lines.append(f"\nColumn: '{col_name}' (Comparison Type: {data.get('comparison_type', 'N/A')})")
+        output_lines.append("-" * (len(col_name) + 30)) # Dynamic underline
 
         metrics1 = data.get('df1_metrics', {})
         metrics2 = data.get('df2_metrics', {})
 
-        if 'error' in metrics1 and metrics1.get('status') != "N/A": # status N/A is default, error is specific
-            output_lines.append(f"  File 1: {metrics1['error']}")
-        if 'error' in metrics2 and metrics2.get('status') != "N/A":
-            output_lines.append(f"  File 2: {metrics2['error']}")
-
-        # Determine all unique metric keys from both, preferring df1_metrics if no errors
-        # and then df2_metrics if no errors.
-        metric_keys = []
-        if 'error' not in metrics1:
-            metric_keys.extend(k for k in metrics1.keys() if k not in metric_keys and k != 'status' and k != 'error')
-        if 'error' not in metrics2:
-            metric_keys.extend(k for k in metrics2.keys() if k not in metric_keys and k != 'status' and k != 'error')
-
-        # Fallback if both have errors but different keys (unlikely with current structure but robust)
-        if not metric_keys and ('error' in metrics1 or 'error' in metrics2):
-            if 'error' in metrics1 and metrics1.get('status') != "N/A":
-                 metric_keys.extend(k for k in metrics1.keys() if k not in metric_keys and k != 'status')
-            if 'error' in metrics2 and metrics2.get('status') != "N/A":
-                 metric_keys.extend(k for k in metrics2.keys() if k not in metric_keys and k != 'status')
+        # Print Dtypes first
+        dtype1 = metrics1.get('dtype', 'N/A')
+        dtype2 = metrics2.get('dtype', 'N/A')
+        output_lines.append(f"  DataType          : {dtype1:<15} (File1) | {dtype2:<15} (File2)")
 
 
-        if not metric_keys and data.get('type') == 'not_found': # If column not found in either
-             pass # Error messages already added
+        if 'error' in metrics1:
+            output_lines.append(f"  File 1 Metrics    : {metrics1['error']}")
+        else:
+            # Determine all unique metric keys from both, excluding 'dtype' and 'error'
+            metric_keys = sorted(list(set(metrics1.keys()) | set(metrics2.keys()) - {'dtype', 'error'}))
 
-        elif not metric_keys:
-            output_lines.append("  No metrics available for comparison (column might be missing or types incompatible).")
+            max_key_len = max(len(k) for k in metric_keys) if metric_keys else 10 # Default length
 
+            for key in metric_keys:
+                val1_str = str(metrics1.get(key, "N/A"))
+                val2_str = str(metrics2.get(key, "N/A"))
+                output_lines.append(f"  {key:<{max_key_len}} : {val1_str:<15} (File1) | {val2_str:<15} (File2)")
 
-        max_key_len = max(len(k) for k in metric_keys) if metric_keys else 0
+        # If only df2 had an error and df1 didn't (so keys might not be populated from df2_metrics)
+        if 'error' in metrics2 and 'error' not in metrics1 :
+             output_lines.append(f"  File 2 Metrics    : {metrics2['error']}")
 
-        for key in sorted(metric_keys): # Sort for consistent output
-            val1_str = str(metrics1.get(key, "N/A"))
-            val2_str = str(metrics2.get(key, "N/A"))
-            output_lines.append(f"  {key:<{max_key_len}} : {val1_str:<15} (File1) | {val2_str:<15} (File2)")
 
     output_lines.append("\n--- End of Report ---")
     return "\n".join(output_lines)
@@ -1075,5 +1057,92 @@ def compare_data(ctx, file1, file2, columns):
         logger.error(f"An unexpected error occurred during 'compare-data': {e}", exc_info=True)
         click.secho(f"Error: Could not compare data. Check logs for details.", fg="red", err=True)
         click.echo(f"Exception: {type(e).__name__}: {e}", err=True)
+        ctx.exit(1)
+
+# --- New Command: plot-column ---
+from . import visualization as vis
+import matplotlib.pyplot as plt
+
+@populate.command("plot-column")
+@click.option('--input-file', '-i',
+              type=click.Path(exists=True, dir_okay=False, readable=True),
+              required=True,
+              help="Path to the input CSV data file.")
+@click.option('--column-name', '-c',
+              type=str,
+              required=True,
+              help="Name of the column to plot.")
+@click.option('--plot-type', '-pt',
+              type=click.Choice(['hist', 'bar', 'kde'], case_sensitive=False),
+              default='hist', show_default=True,
+              help="Type of plot to generate.")
+@click.option('--output-file', '-o',
+              type=click.Path(dir_okay=False, writable=True, resolve_path=True),
+              default=None,
+              help="Path to save the plot image. If not provided, plot will be shown interactively (requires GUI backend).")
+@click.option('--title', '-t', default=None, type=str, help="Custom title for the plot.")
+@click.option('--bins', default=30, show_default=True, type=int, help="Number of bins (for histogram).")
+@click.option('--normalize/--no-normalize', default=True, show_default=True, help="Normalize bar plot (proportions vs. counts).")
+@click.pass_context
+def plot_column(ctx, input_file, column_name, plot_type, output_file, title, bins, normalize):
+    """
+    Generate and display/save a plot for a specified column from a CSV file.
+    """
+    logger.info(f"Executing 'plot-column'. File: {input_file}, Column: {column_name}, Type: {plot_type}, Output: {output_file if output_file else 'Display'}")
+
+    try:
+        click.echo(f"Loading data from '{input_file}'...")
+        df = pd.read_csv(input_file)
+        if df.empty:
+            click.secho(f"Warning: Input file '{input_file}' is empty. Cannot generate plot.", fg="yellow")
+            return
+
+        if column_name not in df.columns:
+            click.secho(f"Error: Column '{column_name}' not found in '{input_file}'.", fg="red", err=True)
+            ctx.exit(1)
+
+        series_to_plot = df[column_name]
+        click.echo(f"Generating {plot_type} plot for column '{column_name}'...")
+
+        fig = None
+        plot_title = title if title else f"{plot_type.capitalize()} of {column_name}"
+
+        if plot_type == 'hist':
+            fig = vis.plot_histogram_comparison(series1=series_to_plot, column_name=column_name, bins=bins, title=plot_title, save_path=output_file if output_file else None)
+        elif plot_type == 'bar':
+            fig = vis.plot_categorical_bar_comparison(series1=series_to_plot, column_name=column_name, title=plot_title, normalize=normalize, save_path=output_file if output_file else None)
+        elif plot_type == 'kde':
+            fig = vis.plot_kde_comparison(series1=series_to_plot, column_name=column_name, title=plot_title, save_path=output_file if output_file else None)
+
+        if fig and not output_file:
+            try:
+                plt.show()
+                click.echo("Plot displayed. Close plot window to continue.")
+            except Exception as e: # Catch errors if plt.show() fails (e.g. no GUI backend)
+                logger.error(f"Could not display plot interactively: {e}", exc_info=True)
+                click.secho(f"Warning: Could not display plot. Your environment might not support GUI output for plots. "
+                            f"Consider using the --output-file option to save the plot. Error: {e}", fg="yellow")
+        elif output_file:
+            click.secho(f"Plot saved to '{output_file}'.", fg="green")
+
+        if fig: # Close the figure to free memory, especially if not shown or saved by vis function itself
+             plt.close(fig)
+
+
+    except FileNotFoundError: # Should be caught by click.Path
+        logger.error(f"Input file not found: {input_file}", exc_info=True)
+        click.secho(f"Error: Input file '{input_file}' not found.", fg="red", err=True)
+        ctx.exit(1)
+    except pd.errors.EmptyDataError:
+        logger.error(f"Input file '{input_file}' is empty or unreadable.", exc_info=True)
+        click.secho(f"Error: Input file '{input_file}' is empty or contains no valid CSV data.", fg="red", err=True)
+        ctx.exit(1)
+    except KeyError: # Already handled above, but as a safeguard
+        logger.error(f"Column '{column_name}' not found in '{input_file}'.", exc_info=True)
+        click.secho(f"Error: Column '{column_name}' not found.", fg="red", err=True) # Redundant due to above check
+        ctx.exit(1)
+    except Exception as e:
+        logger.error(f"An unexpected error occurred during 'plot-column': {e}", exc_info=True)
+        click.secho(f"Error: Could not generate plot. Check logs for details. Error: {e}", fg="red", err=True)
         ctx.exit(1)
 ```

@@ -170,6 +170,73 @@ Allows selection from supported SDV single-table synthesizers.
     *   **Returns:** `dict` representing the SDV `SingleTableMetadata` in dictionary format.
 
 ---
+## `src.synthetic_population_generator.seed_generator`
+
+This module provides tools for generating seed microdata based on user-defined parameters.
+
+### Class `SeedGenerator`
+
+```python
+SeedGenerator(params_config: dict)
+```
+
+Generates seed data based on a detailed configuration dictionary, typically loaded from a YAML file.
+This class allows for the creation of synthetic datasets with specified column structures,
+data types, and distributions without requiring an existing real dataset as input.
+
+**Parameters:**
+
+*   `params_config` (dict): A dictionary containing the configuration for seed generation.
+    Expected structure:
+    ```yaml
+    dataset_name: str
+    description: str (optional)
+    num_rows: int (default number of rows, can be overridden in `generate_seed_data`)
+    columns: list
+      - name: str (column name)
+        sdtype: str (SDV sdtype: "numerical", "categorical", "datetime", "id", "boolean")
+        parameters: dict (specific to sdtype)
+          # For numerical:
+          subtype: "integer" | "float" (optional)
+          distribution: "gaussian" | "uniform" | "lognormal" | "beta" | "gamma" | "custom_list" (optional, default uniform)
+          min: float (for uniform, or general clip)
+          max: float (for uniform, or general clip)
+          mean: float (for gaussian)
+          std: float (for gaussian)
+          alpha: float (for beta, gamma)
+          beta: float (for beta)
+          # For categorical:
+          categories: list[str|int|float]
+          probabilities: list[float] (optional, sum to 1)
+          # For datetime:
+          format: str (e.g., "%Y-%m-%d")
+          start: str (start date string, parsable by format)
+          end: str (end date string, parsable by format)
+          # For id:
+          id_type: "integer_sequential" | "uuid"
+          # For boolean:
+          true_probability: float (optional, default 0.5)
+    ```
+
+**Attributes:**
+
+*   `params_config` (dict): The validated and processed configuration dictionary.
+*   `num_rows` (int): The default number of rows to generate, taken from `params_config`.
+*   `columns_config` (list): The list of column configurations.
+
+**Methods:**
+
+*   `generate_seed_data(num_rows: int = None) -> pd.DataFrame`
+    *   Generates the seed DataFrame based on the loaded configuration.
+    *   **Parameters:**
+        *   `num_rows` (int, optional): Number of rows to generate. If provided, this
+                                       overrides the `num_rows` specified in the initial
+                                       `params_config`. If not provided, the `num_rows`
+                                       from `params_config` is used.
+    *   **Returns:** `pd.DataFrame` - The generated seed data.
+    *   **Raises:** `ValueError` if `num_rows` is not specified either in `params_config`
+                    or as an argument, or if column parameters are invalid/missing.
+---
 
 ## `src.synthetic_population_generator.utils`
 
@@ -445,6 +512,335 @@ Compares specified columns between two DataFrames and returns a dictionary of me
     The `type` key indicates the determined type for comparison or the status of the column's presence.
     `df1_metrics` and `df2_metrics` contain the statistical summaries for the column from each DataFrame,
     or an error message if the column is missing, not comparable, or an error occurred during metric calculation.
+    The `comparison_type` key indicates how the comparison was made (e.g., 'numerical', 'categorical', 'type_mismatch', 'missing_in_df1', etc.).
+
+---
+
+## `src.synthetic_population_generator.evaluation`
+
+This module provides tools for evaluating the quality of synthetic data against real data,
+leveraging the SDV library's evaluation metrics and reports. It supports overall
+dataset evaluation as well as targeted evaluation of specific cohorts.
+
+### Function `generate_evaluation_report`
+
+```python
+generate_evaluation_report(
+    real_df: pd.DataFrame,
+    synthetic_df: pd.DataFrame,
+    sdv_metadata_path: str = None,
+    cohort_definitions_path: str = None,
+    report_html_path: str = None,
+    output_json_metrics_path: str = None
+) -> dict
+```
+
+Generates a comprehensive evaluation comparing synthetic data to real data.
+It can produce an HTML report (currently placeholder), a JSON file with detailed metrics,
+and can perform evaluations on specified cohorts.
+
+**Parameters:**
+
+*   `real_df` (pd.DataFrame): DataFrame containing the real (ground truth) data.
+*   `synthetic_df` (pd.DataFrame): DataFrame containing the synthetic data to be evaluated.
+*   `sdv_metadata_path` (str, optional): Path to an SDV metadata JSON file. If not provided,
+                                       metadata will be auto-detected from `real_df`.
+*   `cohort_definitions_path` (str, optional): Path to a JSON file defining cohorts for
+                                             targeted evaluation. The JSON should be a dictionary
+                                             where keys are cohort names and values are filter
+                                             condition dictionaries compatible with
+                                             `utils.filter_dataframe`.
+*   `report_html_path` (str, optional): Path to save the generated HTML report.
+                                        (Note: Full HTML report generation with plots is currently
+                                        a placeholder; a basic HTML file with JSON dump of metrics
+                                        will be created).
+*   `output_json_metrics_path` (str, optional): Path to save detailed evaluation metrics
+                                               as a JSON file.
+
+**Returns:**
+
+*   `dict`: A summary dictionary containing key overall quality metrics from the full dataset
+            evaluation (e.g., `{"overall_quality_score": 0.85}`). If cohort evaluations
+            are performed, it may also include counts of evaluated/skipped/errored cohorts.
+            If no file output paths (`report_html_path`, `output_json_metrics_path`) are
+            provided, this summary is intended for console display by the CLI.
+
+**Raises:**
+
+*   `EvaluationError`: If critical issues occur during the evaluation process, such as
+                       empty input data or failure to load essential configuration.
+*   `FileNotFoundError`: If specified file paths (e.g., for metadata or cohort definitions)
+                         are not found.
+*   `json.JSONDecodeError`: If cohort definition file is not valid JSON.
+
+### Exception `EvaluationError`
+```python
+EvaluationError
+```
+Custom exception raised for errors specific to the evaluation module.
+
+
+---
+
+## `src.synthetic_population_generator.attribute_enhancer`
+
+This module provides tools for enhancing an existing population dataset by synthesizing
+additional attributes or re-synthesizing existing ones using SDV models.
+
+### Class `AttributeEnhancer`
+
+```python
+AttributeEnhancer(base_pop_df: pd.DataFrame, config_path: str)
+```
+
+Orchestrates the attribute enhancement process. It takes a base population DataFrame
+and a YAML configuration file that specifies which columns to use for fitting an
+SDV model, which new or existing columns to synthesize, and the SDV model settings.
+
+**Parameters:**
+
+*   `base_pop_df` (pd.DataFrame): The base population DataFrame to be enhanced.
+*   `config_path` (str): Path to the YAML configuration file. The YAML file should define:
+    *   `base_columns_for_fitting` (list): Columns from `base_pop_df` to train the SDV model.
+    *   `columns_to_synthesize` (list of dicts): Each dict defines a column to synthesize,
+        including `name` (str), `sdtype` (str), and optional `parameters` (dict) for SDV metadata hints
+        (e.g., `{"subtype": "integer", "min": 0}`).
+    *   `sdv_model_settings` (dict): Contains `model_name` (str) for the SDV model and
+        `model_kwargs` (dict) for the SDV model's constructor.
+
+**Methods:**
+
+*   `enhance() -> pd.DataFrame`
+    *   Performs the attribute enhancement.
+    *   It fits an SDV model (specified in the config) on the `base_columns_for_fitting`
+        from the input `base_pop_df`.
+    *   It then samples a new dataset of the same length as `base_pop_df`.
+    *   Columns specified in `columns_to_synthesize` are taken from this new sample and
+        are used to overwrite existing columns or add new columns to the original `base_pop_df`.
+    *   **Returns:** `pd.DataFrame` - The enhanced population DataFrame with new/overwritten attributes.
+    *   **Raises:** `AttributeEnhancerError` if configuration is invalid, file operations fail,
+                    or SDV model fitting/sampling fails.
+
+### Exception `AttributeEnhancerError`
+```python
+AttributeEnhancerError
+```
+Custom exception raised for errors specific to `AttributeEnhancer` operations.
+
+---
+
+## `src.synthetic_population_generator.visualization`
+
+This module provides utility functions for creating basic plots to compare
+real and synthetic data distributions, or to visualize single datasets.
+
+### Function `plot_histogram_comparison`
+
+```python
+plot_histogram_comparison(
+    series1: pd.Series,
+    series2: Optional[pd.Series] = None,
+    column_name: str = 'Data',
+    bins: Any = 'auto',
+    title: Optional[str] = None,
+    save_path: Optional[str] = None
+) -> plt.Figure
+```
+
+Plots one or two histograms on the same axes for numerical data comparison.
+If `series2` is provided, both are plotted with transparency for overlap.
+
+**Parameters:**
+*   `series1` (pd.Series): Primary data series.
+*   `series2` (pd.Series, optional): Secondary data series for comparison.
+*   `column_name` (str): Name of the data column, used for labeling.
+*   `bins` (Any): Binning strategy for `seaborn.histplot` (e.g., int, 'auto').
+*   `title` (str, optional): Custom plot title.
+*   `save_path` (str, optional): If provided, saves the plot to this path.
+
+**Returns:**
+*   `matplotlib.figure.Figure`: The generated Matplotlib figure object.
+
+### Function `plot_kde_comparison`
+
+```python
+plot_kde_comparison(
+    series1: pd.Series,
+    series2: Optional[pd.Series] = None,
+    column_name: str = 'Data',
+    title: Optional[str] = None,
+    save_path: Optional[str] = None
+) -> plt.Figure
+```
+
+Plots one or two Kernel Density Estimate (KDE) plots for numerical data comparison.
+
+**Parameters:** (Similar to `plot_histogram_comparison`)
+*   `series1` (pd.Series): Primary data series.
+*   `series2` (pd.Series, optional): Secondary data series.
+*   `column_name` (str): Column name for labels.
+*   `title` (str, optional): Custom plot title.
+*   `save_path` (str, optional): Path to save the plot.
+
+**Returns:**
+*   `matplotlib.figure.Figure`: The generated Matplotlib figure object.
+
+### Function `plot_categorical_bar_comparison`
+
+```python
+plot_categorical_bar_comparison(
+    series1: pd.Series,
+    series2: Optional[pd.Series] = None,
+    column_name: str = 'Data',
+    title: Optional[str] = None,
+    save_path: Optional[str] = None,
+    normalize: bool = True
+) -> plt.Figure
+```
+
+Plots one or two bar charts for categorical data comparison, showing frequencies or proportions.
+
+**Parameters:** (Similar to `plot_histogram_comparison`, plus `normalize`)
+*   `series1` (pd.Series): Primary data series.
+*   `series2` (pd.Series, optional): Secondary data series.
+*   `column_name` (str): Column name for labels.
+*   `title` (str, optional): Custom plot title.
+*   `save_path` (str, optional): Path to save the plot.
+*   `normalize` (bool): If `True` (default), shows proportions; otherwise, shows raw counts.
+
+**Returns:**
+*   `matplotlib.figure.Figure`: The generated Matplotlib figure object.
+
+---
+
+## `src.synthetic_population_generator.data_access_layer`
+
+This module introduces an abstraction layer for interacting with various data sources,
+aiming to provide a standardized way to query and retrieve data.
+
+### Exception `DAALError`
+
+```python
+DAALError(Exception)
+```
+Custom exception for Data Access Abstraction Layer (DAAL) specific errors.
+
+### Data Classes
+
+These `TypedDict` classes define standardized structures for DAAL interactions.
+
+*   **`DatasetInfo`**: Basic information about a discoverable dataset.
+    ```python
+    class DatasetInfo(TypedDict):
+        id: str
+        name: str
+        description: Optional[str]
+        source: str
+    ```
+
+*   **`DatasetDimension`**: Information about a single dimension in a dataset.
+    ```python
+    class DatasetDimension(TypedDict):
+        id: str
+        name: str
+        codes: Optional[List[Dict[str, str]]] # e.g., [{'code': 'c1', 'label': 'Code 1'}]
+    ```
+
+*   **`DatasetMeasure`**: Information about a single measure in a dataset.
+    ```python
+    class DatasetMeasure(TypedDict):
+        id: str
+        name: str
+        unit: Optional[str]
+    ```
+
+*   **`DatasetDetails`**: Detailed metadata for a specific dataset.
+    ```python
+    class DatasetDetails(TypedDict):
+        id: str
+        name: str
+        description: Optional[str]
+        source: str
+        dimensions: Optional[List[DatasetDimension]]
+        measures: Optional[List[DatasetMeasure]]
+    ```
+
+*   **`StandardizedQuery`**: A structure for querying data. Fields are optional.
+    ```python
+    class StandardizedQuery(TypedDict, total=False):
+        dataset_id: str # Typically required
+        dimensions: Optional[List[str]]
+        measures: Optional[List[str]]
+        filters: Optional[Dict[str, Any]] # e.g., {"Year": 2023, "Age": {"min": 18}}
+        time_period: Optional[Dict[str, str]] # e.g., {"start": "2020", "end": "2022"}
+        source_hint: Optional[str] # e.g., "StatsNZ", "ABS"
+        limit: Optional[int]
+    ```
+
+### Abstract Class `AbstractDataProvider`
+
+```python
+AbstractDataProvider(ABC)
+```
+Abstract Base Class defining the common interface for data provider adapters.
+
+**Abstract Methods:**
+
+*   `get_data(self, query: StandardizedQuery) -> pd.DataFrame`
+    *   Fetches data based on a `StandardizedQuery`.
+    *   Returns: A pandas DataFrame.
+    *   Raises: `DAALError` or `NotImplementedError`.
+
+*   `list_datasets(self, filters: Optional[Dict[str, Any]] = None) -> List[DatasetInfo]`
+    *   Lists available datasets. (Note: Complex to generalize, may be stubbed).
+    *   Returns: List of `DatasetInfo`.
+    *   Raises: `DAALError`.
+
+*   `get_dataset_details(self, dataset_id: str) -> DatasetDetails`
+    *   Retrieves detailed metadata for a dataset. (Note: Complex, may be stubbed).
+    *   Returns: `DatasetDetails` object.
+    *   Raises: `DAALError`.
+
+
+### Class `StatsNZAdapter`
+
+```python
+StatsNZAdapter(api_client: StatsNZAPIClient)
+```
+Adapter for the StatsNZ OData API, implementing `AbstractDataProvider`.
+
+**Parameters:**
+*   `api_client` (StatsNZAPIClient): An instance of `StatsNZAPIClient`.
+
+**Methods:**
+
+*   `get_data(self, query: StandardizedQuery) -> pd.DataFrame`
+    *   Translates a `StandardizedQuery` to OData parameters and fetches data using the `StatsNZAPIClient`.
+    *   Supports translation for `dataset_id` (as collection name), `dimensions`/`measures` (to `$select`), `filters` and `time_period` (to `$filter`), and `limit` (to `$top`).
+    *   The filter translation is basic and handles simple equality, list-based OR conditions, and basic ranges (`min`/`max`).
+
+*   `list_datasets(self, filters: Optional[Dict[str, Any]] = None) -> List[DatasetInfo]`
+    *   (Basic Implementation) Calls the underlying `StatsNZAPIClient.list_collections()` and maps the result to `DatasetInfo` objects.
+
+*   `get_dataset_details(self, dataset_id: str) -> DatasetDetails`
+    *   (Not Implemented) Currently raises `NotImplementedError`. Full OData $metadata parsing is required for a complete implementation.
+
+### Factory Function `get_data_provider`
+
+```python
+get_data_provider(source_name: str, config: Dict[str, Any]) -> AbstractDataProvider
+```
+Factory to get an instance of a data provider adapter.
+
+**Parameters:**
+*   `source_name` (str): Name of the data source (e.g., "StatsNZ"). Case-insensitive.
+*   `config` (Dict[str, Any]): Application configuration dictionary.
+
+**Returns:**
+*   An instance implementing `AbstractDataProvider` (e.g., `StatsNZAdapter`).
+
+**Raises:**
+*   `DAALError`: If `source_name` is unknown or adapter initialization fails.
 
 ---
 

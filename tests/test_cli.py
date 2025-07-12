@@ -455,11 +455,6 @@ def test_synthesize_success_with_model_name_option(mock_to_csv, mock_read_csv, m
 @patch('pandas.read_csv')
 @patch('pandas.DataFrame.to_csv')
 def test_synthesize_success_with_model_kwargs(mock_to_csv, mock_read_csv, mock_synthesizer_class, tmp_path):
-    """
-    Test that the `synthesize` CLI command correctly parses the `--model-kwargs` JSON string and passes it as a dictionary to the `PopulationSynthesizer`.
-    
-    Verifies that the synthesizer is initialized with the expected model kwargs, and that the command completes successfully with the correct output.
-    """
     runner = CliRunner()
     mock_synthesizer_instance = mock_synthesizer_class.return_value
     mock_read_csv.return_value = pd.DataFrame({'feature': ['A']})
@@ -484,11 +479,6 @@ def test_synthesize_success_with_model_kwargs(mock_to_csv, mock_read_csv, mock_s
     )
 
 def test_synthesize_invalid_json_model_kwargs(tmp_path):
-    """
-    Test that the `synthesize` CLI command exits with an error when given invalid JSON for the `--model-kwargs` option.
-    
-    Ensures the CLI detects malformed JSON, outputs an appropriate error message, and exits with code 1.
-    """
     runner = CliRunner()
     input_file = tmp_path / "real_bad_kwargs.csv"; input_file.touch()
     pd.DataFrame({'a':[1]}).to_csv(input_file, index=False) # ensure read_csv doesn't fail first
@@ -505,9 +495,6 @@ def test_synthesize_invalid_json_model_kwargs(tmp_path):
     assert "Error: Invalid JSON format for --model-kwargs." in result.output
 
 def test_synthesize_model_kwargs_not_dict(tmp_path):
-    """
-    Test that the `synthesize` CLI command exits with an error when `--model-kwargs` is provided as a JSON array instead of a dictionary.
-    """
     runner = CliRunner()
     input_file = tmp_path / "real_kwargs_list.csv"; input_file.touch()
     pd.DataFrame({'a':[1]}).to_csv(input_file, index=False)
@@ -676,11 +663,6 @@ def test_filter_data_success(mock_to_csv, mock_read_csv, mock_filter_dataframe, 
 @patch('pandas.DataFrame.to_csv')
 @patch('builtins.open', new_callable=mock_open) # Mock open for reading conditions file
 def test_filter_data_success_with_conditions_file(mock_open_file, mock_to_csv, mock_read_csv, mock_filter_dataframe, tmp_path):
-    """
-    Test that the `filter-data` CLI command correctly applies filter conditions loaded from a JSON file and writes the filtered output to the specified file.
-    
-    Verifies that the conditions file is read, parsed as JSON, passed to the filter function, and the resulting DataFrame is saved.
-    """
     runner = CliRunner()
     mock_input_df = pd.DataFrame({'col1': [1, 2, 3]})
     mock_read_csv.return_value = mock_input_df
@@ -712,9 +694,6 @@ def test_filter_data_success_with_conditions_file(mock_open_file, mock_to_csv, m
     mock_to_csv.assert_called_once_with(str(output_file), index=False)
 
 def test_filter_data_conditions_and_file_provided(tmp_path):
-    """
-    Test that providing both --conditions and --conditions-file to the filter-data CLI command results in an error and appropriate message.
-    """
     runner = CliRunner()
     input_file = tmp_path / "input.csv"; input_file.touch()
     output_file = tmp_path / "output.csv"
@@ -730,9 +709,6 @@ def test_filter_data_conditions_and_file_provided(tmp_path):
     assert "Error: Use either --conditions or --conditions-file, not both." in result.output
 
 def test_filter_data_neither_conditions_nor_file_provided(tmp_path):
-    """
-    Test that the `filter-data` CLI command exits with an error when neither `--conditions` nor `--conditions-file` is provided.
-    """
     runner = CliRunner()
     input_file = tmp_path / "input.csv"; input_file.touch()
     output_file = tmp_path / "output.csv"
@@ -741,9 +717,6 @@ def test_filter_data_neither_conditions_nor_file_provided(tmp_path):
     assert "Error: Either --conditions or --conditions-file must be provided." in result.output
 
 def test_filter_data_conditions_file_not_found(tmp_path):
-    """
-    Test that the CLI `filter-data` command exits with an error when the specified conditions file does not exist.
-    """
     runner = CliRunner()
     input_file = tmp_path / "input.csv"; input_file.touch()
     output_file = tmp_path / "output.csv"
@@ -931,11 +904,6 @@ def test_combine_datasets_success(mock_to_csv, mock_read_csv, mock_combine_dataf
 @patch('pandas.read_csv')
 @patch('pandas.DataFrame.to_csv')
 def test_combine_datasets_with_source_column(mock_to_csv, mock_read_csv, mock_combine_dataframes, tmp_path):
-    """
-    Test that the 'combine-datasets' CLI command correctly passes the '--add-source-column' argument to the combine_dataframes utility and saves the combined output.
-    
-    Verifies that the source column name is forwarded, input files are read, and the combined DataFrame is saved to the specified output file.
-    """
     runner = CliRunner()
     df_a = pd.DataFrame({'col': [1]})
     df_b = pd.DataFrame({'col': [2]})
@@ -1309,11 +1277,6 @@ from src.synthetic_population_generator.data_loader import ABSApiClient, ABSApiC
 @patch('src.synthetic_population_generator.cli.ABSApiClient', autospec=True)
 @patch('pandas.DataFrame.to_csv')
 def test_fetch_abs_data_csv_success(mock_to_csv, mock_abs_client_class, tmp_path):
-    """
-    Test that the 'fetch-abs-data' CLI command successfully fetches ABS data and saves it as a CSV file.
-    
-    Verifies that the ABS API client is called with the correct parameters, the resulting DataFrame is saved to the specified output file in CSV format, and the CLI outputs a success message.
-    """
     runner = CliRunner()
     mock_abs_client_instance = mock_abs_client_class.return_value
 
@@ -1353,11 +1316,6 @@ def test_fetch_abs_data_csv_success(mock_to_csv, mock_abs_client_class, tmp_path
 @patch('builtins.open', new_callable=mock_open) # For mocking json.dump to file
 @patch('json.dump')
 def test_fetch_abs_data_json_success(mock_json_dump, mock_file_open_abs, mock_abs_client_class, tmp_path):
-    """
-    Test that the `fetch-abs-data` CLI command successfully fetches ABS data and saves it as a JSON file.
-    
-    Simulates the ABS client returning a DataFrame for JSON output, verifies correct client invocation, and checks that the CLI outputs a success message after saving the file.
-    """
     runner = CliRunner()
     mock_abs_client_instance = mock_abs_client_class.return_value
 
@@ -1421,11 +1379,6 @@ from src.synthetic_population_generator.attribute_enhancer import AttributeEnhan
 @patch('pandas.read_csv')
 @patch('pandas.DataFrame.to_csv')
 def test_enhance_attributes_success(mock_to_csv, mock_read_csv, mock_enhancer_class, tmp_path):
-    """
-    Test that the 'enhance-attributes' CLI command successfully enhances a population CSV using a configuration file and saves the output.
-    
-    Verifies correct reading of the input file, initialization and invocation of the enhancer, saving of the enhanced data, and appropriate CLI output.
-    """
     runner = CliRunner()
     mock_enhancer_instance = mock_enhancer_class.return_value
 
@@ -1455,9 +1408,6 @@ def test_enhance_attributes_success(mock_to_csv, mock_read_csv, mock_enhancer_cl
 
 @patch('pandas.read_csv') # To control input df
 def test_enhance_attributes_input_pop_empty(mock_read_csv, tmp_path):
-    """
-    Test that the 'enhance-attributes' CLI command exits with an error when the input population file is empty.
-    """
     runner = CliRunner()
     mock_read_csv.return_value = pd.DataFrame() # Empty df
 
@@ -1477,9 +1427,6 @@ def test_enhance_attributes_input_pop_empty(mock_read_csv, tmp_path):
 @patch('src.synthetic_population_generator.cli.AttributeEnhancer', autospec=True)
 @patch('pandas.read_csv')
 def test_enhance_attributes_enhancer_error(mock_read_csv, mock_enhancer_class, tmp_path):
-    """
-    Test that the CLI `enhance-attributes` command exits with an error and displays an appropriate message when the attribute enhancer raises an `AttributeEnhancerError`.
-    """
     runner = CliRunner()
     mock_read_csv.return_value = pd.DataFrame({'id': [1]}) # Non-empty
     mock_enhancer_instance = mock_enhancer_class.return_value
@@ -1501,9 +1448,6 @@ def test_enhance_attributes_enhancer_error(mock_read_csv, mock_enhancer_class, t
 
 @patch('src.synthetic_population_generator.cli.ABSApiClient', autospec=True)
 def test_fetch_abs_data_client_error(mock_abs_client_class, tmp_path):
-    """
-    Test that the `fetch-abs-data` CLI command exits with an error and displays an appropriate message when the ABS API client raises an `ABSApiClientError`.
-    """
     runner = CliRunner()
     mock_abs_client_instance = mock_abs_client_class.return_value
     mock_abs_client_instance.get_data.side_effect = ABSApiClientError("Simulated ABS API Error")
@@ -1522,9 +1466,6 @@ def test_fetch_abs_data_client_error(mock_abs_client_class, tmp_path):
 
 @patch('src.synthetic_population_generator.cli.ABSApiClient', autospec=True)
 def test_fetch_abs_data_not_implemented_error(mock_abs_client_class, tmp_path):
-    """
-    Test that the `fetch-abs-data` CLI command handles NotImplementedError for JSON parsing by displaying an appropriate error message and exiting with code 1.
-    """
     runner = CliRunner()
     mock_abs_client_instance = mock_abs_client_class.return_value
     mock_abs_client_instance.get_data.side_effect = NotImplementedError("JSON parsing not ready")
@@ -1544,9 +1485,6 @@ def test_fetch_abs_data_not_implemented_error(mock_abs_client_class, tmp_path):
 
 
 def test_fetch_abs_data_missing_dataflow_id():
-    """
-    Test that the 'fetch-abs-data' CLI command exits with an error when the required '--dataflow-id' option is missing.
-    """
     runner = CliRunner()
     result = runner.invoke(populate, ['fetch-abs-data', '--output-file', 'dummy.csv'])
     assert result.exit_code != 0
@@ -1554,11 +1492,7 @@ def test_fetch_abs_data_missing_dataflow_id():
 
 
 def test_fetch_abs_data_all_options(mock_abs_client_class, tmp_path):
-    """
-    Test that the `fetch-abs-data` CLI command correctly collects and passes all supported options to the ABS API client.
-    
-    Verifies that all query parameters and options are parsed from the CLI arguments and passed to the client's `get_data` method as expected. Ensures the output file is written and the command exits successfully.
-    """
+    """Test fetch-abs-data with all options to ensure params are collected."""
     runner = CliRunner()
     mock_client_instance = mock_abs_client_class.return_value
     mock_client_instance.get_data.return_value = pd.DataFrame({'data': [1]}) # Dummy DF
@@ -1601,4 +1535,280 @@ def test_fetch_abs_data_all_options(mock_abs_client_class, tmp_path):
         query_params=expected_query_params,
         output_format='csv'
     )
+
+# --- Tests for 'evaluate' CLI command ---
+from src.synthetic_population_generator.evaluation import generate_evaluation_report, EvaluationError
+
+@patch('src.synthetic_population_generator.cli.generate_evaluation_report', autospec=True)
+@patch('pandas.read_csv')
+def test_evaluate_success_basic(mock_read_csv, mock_generate_report, tmp_path):
+    runner = CliRunner()
+
+    df_real_mock = pd.DataFrame({'col1': [1, 2]})
+    df_synth_mock = pd.DataFrame({'col1': [1, 3]})
+    mock_read_csv.side_effect = [df_real_mock, df_synth_mock] # First call for real, second for synth
+
+    mock_generate_report.return_value = {"overall_quality_score": 0.85}
+
+    real_data_file = tmp_path / "real.csv"; real_data_file.touch()
+    synth_data_file = tmp_path / "synth.csv"; synth_data_file.touch()
+
+    result = runner.invoke(populate, [
+        'evaluate',
+        '--real-data', str(real_data_file),
+        '--synthetic-data', str(synth_data_file)
+    ])
+
+    assert result.exit_code == 0, f"CLI Error: {result.output}"
+    assert mock_read_csv.call_count == 2
+    mock_generate_report.assert_called_once_with(
+        real_df=df_real_mock,
+        synthetic_df=df_synth_mock,
+        sdv_metadata_path=None,
+        cohort_definitions_path=None,
+        report_html_path=None,
+        output_json_metrics_path=None
+    )
+    assert "Overall SDV Quality Score: 0.8500" in result.output # Check console output
+
+@patch('src.synthetic_population_generator.cli.generate_evaluation_report', autospec=True)
+@patch('pandas.read_csv')
+def test_evaluate_success_all_options(mock_read_csv, mock_generate_report, tmp_path):
+    runner = CliRunner()
+    df_real_mock = pd.DataFrame({'col1': [1]})
+    df_synth_mock = pd.DataFrame({'col1': [2]})
+    mock_read_csv.side_effect = [df_real_mock, df_synth_mock]
+    mock_generate_report.return_value = {"overall_quality_score": 0.9} # Does not affect CLI output with file paths
+
+    real_file = tmp_path / "r.csv"; real_file.touch()
+    synth_file = tmp_path / "s.csv"; synth_file.touch()
+    meta_file = tmp_path / "m.json"; meta_file.touch()
+    cohort_file = tmp_path / "c.json"; cohort_file.touch()
+    html_file = tmp_path / "report.html" # No touch, writable
+    json_file = tmp_path / "metrics.json" # No touch, writable
+
+    result = runner.invoke(populate, [
+        'evaluate',
+        '--real-data', str(real_file),
+        '--synthetic-data', str(synth_file),
+        '--metadata', str(meta_file),
+        '--cohort-definitions', str(cohort_file),
+        '--report-html', str(html_file),
+        '--output-json-metrics', str(json_file)
+    ])
+
+    assert result.exit_code == 0, f"CLI Error: {result.output}"
+    mock_generate_report.assert_called_once_with(
+        real_df=df_real_mock,
+        synthetic_df=df_synth_mock,
+        sdv_metadata_path=str(meta_file),
+        cohort_definitions_path=str(cohort_file),
+        report_html_path=str(html_file),
+        output_json_metrics_path=str(json_file)
+    )
+    assert "Evaluation process finished successfully." in result.output
+    assert "Overall SDV Quality Score" not in result.output # Should not print summary if paths given
+
+@patch('pandas.read_csv')
+def test_evaluate_empty_real_data(mock_read_csv, tmp_path):
+    runner = CliRunner()
+    mock_read_csv.return_value = pd.DataFrame() # Empty real data
+
+    real_file = tmp_path / "empty_real.csv"; real_file.touch()
+    synth_file = tmp_path / "valid_synth.csv"; synth_file.touch()
+    # Create some content for synth_file so it's not also empty
+    pd.DataFrame({'a':[1]}).to_csv(synth_file, index=False)
+
+
+    result = runner.invoke(populate, [
+        'evaluate',
+        '--real-data', str(real_file),
+        '--synthetic-data', str(synth_file)
+    ])
+    assert result.exit_code == 1
+    assert f"Error: Real data file '{str(real_file)}' is empty." in result.output
+
+@patch('src.synthetic_population_generator.cli.generate_evaluation_report', autospec=True)
+@patch('pandas.read_csv')
+def test_evaluate_evaluation_error_raised(mock_read_csv, mock_generate_report, tmp_path):
+    runner = CliRunner()
+    mock_read_csv.side_effect = [pd.DataFrame({'a':[1]}), pd.DataFrame({'a':[2]})] # Valid DFs
+    mock_generate_report.side_effect = EvaluationError("Simulated evaluation failure")
+
+    real_file = tmp_path / "r_err.csv"; real_file.touch()
+    synth_file = tmp_path / "s_err.csv"; synth_file.touch()
+
+    result = runner.invoke(populate, [
+        'evaluate',
+        '--real-data', str(real_file),
+        '--synthetic-data', str(synth_file)
+    ])
+    assert result.exit_code == 1
+    assert "Error during evaluation: Simulated evaluation failure" in result.output
+
+def test_evaluate_file_not_found(tmp_path):
+    runner = CliRunner()
+    real_file = tmp_path / "real_fnf.csv"; real_file.touch()
+    # synth_file does not exist
+
+    result = runner.invoke(populate, [
+        'evaluate',
+        '--real-data', str(real_file),
+        '--synthetic-data', 'nonexistent_synth.csv'
+    ])
+    assert result.exit_code != 0 # Click handles path validation
+    assert "Error: Invalid value for '--synthetic-data'" in result.output
+    assert "nonexistent_synth.csv' does not exist" in result.output
+
+# --- Tests for 'plot-column' CLI command ---
+# Import the visualization module to mock its functions
+from src.synthetic_population_generator import visualization as vis_module
+import matplotlib.pyplot as plt # For mocking plt.show
+
+@patch('src.synthetic_population_generator.cli.vis_module.plot_histogram_comparison', autospec=True)
+@patch('src.synthetic_population_generator.cli.vis_module.plot_categorical_bar_comparison', autospec=True)
+@patch('src.synthetic_population_generator.cli.vis_module.plot_kde_comparison', autospec=True)
+@patch('pandas.read_csv')
+@patch('src.synthetic_population_generator.cli.plt.show') # Mock plt.show from where it's called in CLI
+def test_plot_column_hist_show(mock_plt_show, mock_read_csv, mock_plot_kde, mock_plot_bar, mock_plot_hist, tmp_path):
+    runner = CliRunner()
+    input_file = tmp_path / "data_for_plot.csv"
+    sample_df = pd.DataFrame({'Age': [20, 30, 25, 30]})
+    sample_df.to_csv(input_file, index=False)
+    mock_read_csv.return_value = sample_df
+
+    # Mock the plotting function to return a mock figure
+    mock_fig = MagicMock(spec=plt.Figure)
+    mock_plot_hist.return_value = mock_fig
+
+    result = runner.invoke(populate, [
+        'plot-column',
+        '--input-file', str(input_file),
+        '--column-name', 'Age',
+        '--plot-type', 'hist'
+        # No --output-file, so plt.show should be called
+    ])
+
+    assert result.exit_code == 0, f"CLI Error: {result.output}"
+    mock_read_csv.assert_called_once_with(str(input_file))
+    mock_plot_hist.assert_called_once()
+    pd.testing.assert_series_equal(mock_plot_hist.call_args.kwargs['series1'], sample_df['Age'])
+    assert mock_plot_hist.call_args.kwargs['column_name'] == 'Age'
+    assert mock_plot_hist.call_args.kwargs['save_path'] is None # Important for show path
+    mock_plt_show.assert_called_once() # Check that plt.show() was called
+
+@patch('src.synthetic_population_generator.cli.vis_module.plot_categorical_bar_comparison', autospec=True)
+@patch('pandas.read_csv')
+def test_plot_column_bar_save(mock_read_csv, mock_plot_bar, tmp_path):
+    runner = CliRunner()
+    input_file = tmp_path / "data_for_plot_bar.csv"
+    output_plot_file = tmp_path / "bar_plot.png"
+    sample_df = pd.DataFrame({'Category': ['A', 'B', 'A']})
+    sample_df.to_csv(input_file, index=False)
+    mock_read_csv.return_value = sample_df
+
+    mock_fig = MagicMock(spec=plt.Figure)
+    mock_plot_bar.return_value = mock_fig # Plot function should return the fig
+
+    result = runner.invoke(populate, [
+        'plot-column',
+        '--input-file', str(input_file),
+        '--column-name', 'Category',
+        '--plot-type', 'bar',
+        '--output-file', str(output_plot_file),
+        '--no-normalize' # Test a specific option
+    ])
+
+    assert result.exit_code == 0, f"CLI Error: {result.output}"
+    mock_plot_bar.assert_called_once()
+    assert mock_plot_bar.call_args.kwargs['normalize'] is False
+    assert mock_plot_bar.call_args.kwargs['save_path'] == str(output_plot_file)
+    assert f"Plot saved to '{output_plot_file}'" in result.output
+
+@patch('src.synthetic_population_generator.cli.vis_module.plot_kde_comparison', autospec=True)
+@patch('pandas.read_csv')
+@patch('src.synthetic_population_generator.cli.plt.show')
+def test_plot_column_kde_with_title_and_bins_passed_to_hist_implicitly(mock_plt_show, mock_read_csv, mock_plot_kde, tmp_path):
+    # This test checks KDE, but also that --bins (for hist) doesn't break other plot types
+    runner = CliRunner()
+    input_file = tmp_path / "data_for_plot_kde.csv"
+    sample_df = pd.DataFrame({'Value': [1.0, 1.5, 2.0, 1.5]})
+    sample_df.to_csv(input_file, index=False)
+    mock_read_csv.return_value = sample_df
+
+    mock_fig = MagicMock(spec=plt.Figure)
+    mock_plot_kde.return_value = mock_fig
+
+    custom_title = "My KDE Plot"
+    result = runner.invoke(populate, [
+        'plot-column',
+        '-i', str(input_file),
+        '-c', 'Value',
+        '-pt', 'kde',
+        '-t', custom_title,
+        '--bins', '50' # This option is for hist, should be ignored by kde call in CLI
+    ])
+
+    assert result.exit_code == 0
+    mock_plot_kde.assert_called_once()
+    assert mock_plot_kde.call_args.kwargs['title'] == custom_title
+    # Ensure 'bins' was not passed to plot_kde_comparison if it's not an arg for it in vis.py
+    assert 'bins' not in mock_plot_kde.call_args.kwargs
+    mock_plt_show.assert_called_once()
+
+
+def test_plot_column_missing_column(tmp_path):
+    runner = CliRunner()
+    input_file = tmp_path / "data_missing_col.csv"
+    pd.DataFrame({'ActualCol': [1,2]}).to_csv(input_file, index=False)
+
+    result = runner.invoke(populate, [
+        'plot-column',
+        '-i', str(input_file),
+        '-c', 'MissingCol',
+        '-pt', 'hist'
+    ])
+    assert result.exit_code == 1
+    assert "Error: Column 'MissingCol' not found" in result.output
+
+def test_plot_column_empty_input_file(tmp_path):
+    runner = CliRunner()
+    input_file = tmp_path / "empty_for_plot.csv"
+    input_file.touch() # Create empty file
+
+    result = runner.invoke(populate, [
+        'plot-column',
+        '-i', str(input_file),
+        '-c', 'AnyCol',
+        '-pt', 'hist'
+    ])
+    assert result.exit_code == 0 # Command warns and exits gracefully
+    assert f"Warning: Input file '{input_file}' is empty. Cannot generate plot." in result.output
+
+@patch('pandas.read_csv')
+@patch('src.synthetic_population_generator.cli.plt.show', side_effect=RuntimeError("No GUI"))
+def test_plot_column_show_fails_gracefully(mock_plt_show_error, mock_read_csv, tmp_path, caplog):
+    runner = CliRunner()
+    input_file = tmp_path / "data_show_fail.csv"
+    sample_df = pd.DataFrame({'Age': [20, 30]})
+    sample_df.to_csv(input_file, index=False)
+    mock_read_csv.return_value = sample_df
+
+    # Mock the actual plotting function to return a figure object
+    with patch('src.synthetic_population_generator.visualization.plot_histogram_comparison') as mock_plot_func:
+        mock_fig = MagicMock(spec=plt.Figure)
+        mock_plot_func.return_value = mock_fig
+
+        result = runner.invoke(populate, [
+            'plot-column',
+            '-i', str(input_file),
+            '-c', 'Age',
+            '-pt', 'hist'
+            # No output file, so plt.show() will be attempted
+        ])
+
+    assert result.exit_code == 0 # Should exit gracefully with a warning
+    assert "Warning: Could not display plot." in result.output
+    assert "No GUI" in result.output # Check if the error message is part of the warning
+    mock_plt_show_error.assert_called_once()
 ```

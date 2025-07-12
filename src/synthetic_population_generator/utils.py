@@ -122,21 +122,40 @@ logger = logging.getLogger(__name__)
 
 def filter_dataframe(df, conditions: dict):
     """
-    Filters a Pandas DataFrame based on specified column conditions using AND logic.
-    
-    Each entry in the `conditions` dictionary specifies a column and the filter to apply:
-    - For exact value matching, provide a single value.
-    - For inclusion, provide a list of values (row passes if column value is in the list).
-    - For comparisons, provide a two-element list: `[operator_string, value]`, where `operator_string` is one of `">", "<", ">=", "<=", "==", "!="`.
-    
-    All conditions are combined with AND logic; only rows meeting every condition are included in the result.
+    Filter a Pandas DataFrame according to specified column conditions.
+
+    Each key in the `conditions` dictionary represents a column name, and its associated
+    value defines the filter for that column. All conditions for different columns
+    are applied using AND logic (i.e., a row must satisfy all specified column conditions
+    to be included in the result).
+
+    Supports:
+    - Exact value matching: `{"column_name": "exact_value"}`
+    - Inclusion in a list (OR logic for values within that column): `{"column_name": ["value1", "value2"]}`
+    - Comparison operators: `{"column_name": [operator_string, value]}`
+      Supported `operator_string`s: `">", "<", ">=", "<=", "==", "!="`.
+
+    Example for range filtering on a column (e.g., 18 <= age <= 65):
+    While this function doesn't directly parse a single "range" operator, you can achieve
+    this by providing two separate conditions for the same column if your input `conditions`
+    dictionary is built that way, or by applying the function sequentially if using it
+    programmatically. The `populate filter-data` CLI command currently processes conditions
+    as provided; for ranges, this often means two separate filter steps if not combined
+    into a more complex (tool-specific) condition string format.
+    If the `conditions` dict is `{"age_min": [">=", 18], "age_max": ["<=", 65]}` and you map these
+    to the 'age' column appropriately before calling this function, or if the `conditions`
+    dict was `{"age": [">=", 18], "another_condition_for_age": ["<=", 65]}` (which is unusual),
+    this function would attempt to apply them. Simpler for programmatic use is two calls or
+    pre-filtering one part of the range.
+
+    The function returns a new DataFrame containing only rows that satisfy all provided conditions.
     
     Parameters:
         df (pd.DataFrame): The DataFrame to filter.
-        conditions (dict): Mapping of column names to filter criteria as described above.
+        conditions (dict): Dictionary mapping column names to filter criteria as described above.
     
     Returns:
-        pd.DataFrame: A new DataFrame containing only rows that satisfy all provided conditions.
+        pd.DataFrame: The filtered DataFrame.
     
     Raises:
         ValueError: If a specified column does not exist or an invalid operator is used.
@@ -195,6 +214,32 @@ def combine_dataframes(dfs: list[pd.DataFrame],
                        ignore_index: bool = True,
                        sort: bool = False,
                        source_column_name: str = None) -> pd.DataFrame:
+    """
+    Concatenates a list of Pandas DataFrames into a single DataFrame.
+    Optionally adds a source identifier column.
+
+    The function uses `pandas.concat`. If DataFrames have different columns, by default,
+    `pandas.concat` will include all columns from all DataFrames, filling missing values
+    with `NaN` (this is equivalent to an outer join on the columns).
+    
+    If the input list of DataFrames is empty, this function returns an empty DataFrame.
+    It raises a TypeError if any element in the input list is not a Pandas DataFrame.
+    
+    Parameters:
+        dfs (list[pd.DataFrame]): List of DataFrames to concatenate.
+        ignore_index (bool): If True, the index of the resulting DataFrame will be reset to
+                             0, 1, ..., n-1. Defaults to True.
+        sort (bool): If True, sorts the columns of the resulting DataFrame if they are not already
+                     aligned (i.e., if a union of columns is performed). Defaults to False,
+                     which preserves the order of columns as they appear.
+        source_column_name (str, optional): If provided, a new column with this name will be
+                                            added to the output DataFrame. For each original DataFrame
+                                            in the input list `dfs`, this column will be populated
+                                            with the 0-based index of that DataFrame in the list.
+                                            Defaults to None (no source column added).
+    
+    Returns:
+        pd.DataFrame: The concatenated DataFrame, optionally with a source identifier column.
     """
                        Concatenates a list of Pandas DataFrames into a single DataFrame, with optional source identification.
                        

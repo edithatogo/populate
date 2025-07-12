@@ -108,12 +108,17 @@
     - [ ] Task: Ensure `pyproject.toml` is complete. Test build process (`sdist`, `wheel`).
     - [ ] Task: Publish to TestPyPI, then PyPI.
     - [ ] Deliverable: Package available on PyPI.
-- [ ] **4.3. Contribution Guidelines (`CONTRIBUTING.md`):**
+- [ ] **4.3. Contribution Guidelines (`CONTRIBUTING.md`):** (Note: This will become 4.4 after inserting new 4.3)
     - [ ] Task: Create `CONTRIBUTING.md`.
-- [ ] **4.4. Final Code Review, Refinement & Test Coverage Push:**
+- [ ] **4.3. Research and Design Data Access Abstraction Layer (New - from User Feedback):**
+    - [ ] Task: Investigate and design an abstraction layer or a standardized data transformation strategy to enable consistent access to similar types of data (e.g., population estimates, regional indicators) from disparate national statistics APIs (e.g., StatsNZ, ABS).
+    - [ ] Task: Consider common data structures, query patterns, and potential mapping/adapter implementations.
+    - [ ] Task: Document findings and proposed design in `docs/research/data_access_abstraction.md`.
+    - [ ] Deliverable: A research document outlining design options for a data access abstraction layer.
+- [ ] **4.4. Final Code Review, Refinement & Test Coverage Push:** (Previously 4.4, will become 4.5)
     - [ ] Task: Address any remaining TODOs, refactor for clarity/performance. Ensure high test coverage.
     - [ ] Deliverable: Polished, well-tested codebase.
-- [ ] **4.5. (Optional) Scenario Management/Experiment Tracking (Exploratory):**
+- [ ] **4.5. (Optional) Scenario Management/Experiment Tracking (Exploratory):** (Previously 4.5, will become 4.6)
     - [ ] Task: Basic research into integrating `MLflow` or similar for tracking synthesis runs, parameters, and evaluation results. Implement a very simple version if straightforward.
     - [ ] Deliverable: Proof-of-concept for experiment tracking.
 
