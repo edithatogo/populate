@@ -1,6 +1,6 @@
-# PopuLate: Synthetic Population Generator
+# populate: Synthetic Population Generator
 
-**PopuLate** is a Python-based tool designed for generating synthetic population datasets. It integrates various techniques, including Iterative Proportional Fitting (IPF) and Synthetic Data Vault (SDV) models, to create realistic microdata based on aggregate statistics or seed datasets. The tool also provides utilities for fetching data from national statistics APIs (like StatsNZ and ABS), defining and analyzing cohorts, evaluating synthetic data quality, and comparing datasets.
+**populate** is a Python-based tool designed for generating synthetic population datasets. It integrates various techniques, including Iterative Proportional Fitting (IPF) and Synthetic Data Vault (SDV) models, to create realistic microdata based on aggregate statistics or seed datasets. The tool also provides utilities for fetching data from national statistics APIs (like StatsNZ and ABS), defining and analyzing cohorts, evaluating synthetic data quality, and comparing datasets.
 
 ## Key Features
 
@@ -90,7 +90,7 @@ For more examples and detailed explanations of each command and feature, please 
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+This project is licensed under the Apache License 2.0 - see the [LICENSE](LICENSE) file for details.
 
 ## Contributing
 

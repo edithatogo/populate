@@ -4,7 +4,7 @@ import pandas as pd
 import logging
 
 STATS_NZ_ODATA_API_BASE_URL = "https://api.stats.govt.nz/opendata/v1"
-CLIENT_USER_AGENT = "PopuLateSyntheticPopulationGenerator/0.1.0"
+CLIENT_USER_AGENT = "populateSyntheticPopulationGenerator/0.1.0"
 logger = logging.getLogger(__name__)
 
 class StatsNZAPIClient:

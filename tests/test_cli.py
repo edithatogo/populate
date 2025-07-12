@@ -13,7 +13,7 @@ def test_cli_entrypoint():
     runner = CliRunner()
     result = runner.invoke(populate, ['--help'])
     assert result.exit_code == 0
-    assert "PopuLate: A CLI tool for generating synthetic populations" in result.output
+    assert "populate: A CLI tool for generating synthetic populations" in result.output
 
 # --- Tests for 'list-collections' command ---
 

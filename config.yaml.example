@@ -1,4 +1,4 @@
-# Example configuration for the Synthetic Population Generator (PopuLate)
+# Example configuration for the Synthetic Population Generator (populate)
 # Copy this file to 'config.yaml' and customize it for your environment.
 
 statsnz_api:

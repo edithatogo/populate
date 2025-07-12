@@ -1,4 +1,4 @@
-# Project Roadmap: Synthetic Population Generator (PopuLate) - V4
+# Project Roadmap: Synthetic Population Generator (populate) - V4
 
 This roadmap reflects a strategic pivot to prioritize Iterative Proportional Fitting (IPF) for generating base microdata from aggregate data, with SDV supporting seed generation and attribute enhancement. Cohort analysis is a key theme.
 
@@ -138,6 +138,14 @@ This roadmap reflects a strategic pivot to prioritize Iterative Proportional Fit
 *   Support for Multi-Table Synthesis (SDV multi-table models, or multi-level IPF).
 *   Advanced privacy-enhancing techniques.
 *   **Integrate Australian Bureau of Statistics (ABS) API:** Research and implement a client for the ABS Data API (https://data.api.abs.gov.au/rest/) to fetch relevant datasets. This will involve understanding their SDMX-based API, data formats (XML, JSON, CSV), and identifying useful datasets for population synthesis.
+*   **Detailed Geospatial Modeling:** Incorporate the ability to assign individuals to specific addresses and map them to precise locations like workplaces, schools, and other points of interest.
+*   **Household-Level Synthesis:** Add a dedicated module for explicitly modeling and generating household structures.
+*   **Agent Behavior Simulation:** Introduce capabilities to simulate agent-level behaviors, such as generating daily activity diaries and modeling commute patterns.
+*   **Declarative Module System:** Introduce a YAML or JSON-based "module" system for defining synthesis steps. This would allow users to chain together operations like data fetching, seed generation, IPF, and attribute enhancement in a single, reproducible configuration file.
+*   **Visual Module Builder:** A long-term goal could be a web-based tool that allows users to visually construct and configure these synthesis pipelines.
+*   **Geospatial Address Assignment:** Add a feature to assign synthetic individuals to specific, plausible addresses within their geographic area, rather than just assigning them to a region.
+*   **Points of Interest (POI) Assignment:** Extend the geospatial modeling to map individuals to key locations like workplaces, schools, and healthcare facilities.
+*   **Data Cleaning and Harmonization:** Add more robust tools for cleaning and harmonizing input data, especially when combining data from different sources.
 
 This roadmap (V4) will be the guide for subsequent development.
 ```

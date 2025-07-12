@@ -29,11 +29,11 @@ from .data_loader import ABSApiClient, ABSApiClientError # Added ABS imports
               default=None,
               help='Override log level from config file. Options: DEBUG, INFO, WARNING, ERROR, CRITICAL.',
               type=click.Choice(['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'], case_sensitive=False))
-@click.version_option(package_name='synthetic-population-generator', prog_name="PopuLate CLI") # Assuming pyproject.toml name
+@click.version_option(package_name='synthetic-population-generator', prog_name="populate CLI") # Assuming pyproject.toml name
 @click.pass_context
 def populate(ctx, config_file, log_level):
     """
-    Initializes the PopuLate CLI context by loading configuration and setting up logging.
+    Initializes the populate CLI context by loading configuration and setting up logging.
     
     Loads configuration from the specified YAML file and configures logging based on the provided log level or configuration settings. Prepares the CLI context for use by all subcommands.
     """
@@ -51,7 +51,7 @@ def populate(ctx, config_file, log_level):
 
     setup_logging(log_level_str=final_log_level_str)
 
-    logger.info(f"PopuLate CLI started. Effective log level: {logging.getLogger().getLevelname(logging.getLogger().getEffectiveLevel())}")
+    logger.info(f"populate CLI started. Effective log level: {logging.getLogger().getLevelname(logging.getLogger().getEffectiveLevel())}")
     logger.debug(f"Using configuration file: {config_file}")
     logger.debug(f"Loaded config: {config}")
 
