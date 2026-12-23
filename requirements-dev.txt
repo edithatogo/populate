@@ -1,5 +1,5 @@
 # Development and testing tools
-pytest>=7.0.0,<9.0.0
+pytest>=9.2.0,<9.3.0
 pytest-cov>=3.0.0,<6.0.0 # For coverage reporting
 flake8>=5.0.0,<8.0.0     # Linter
 black>=26.12.0,<26.13.0    # Code formatter - pinned for stability
