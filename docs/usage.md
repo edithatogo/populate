@@ -548,7 +548,7 @@ if __name__ == "__main__":
 ## Next Steps
 
 *   Refer to the [API Documentation (api.md)](api.md) for details on modules and classes.
-*   Check the project's [Roadmap (roadmap.md)](roadmap.md) for planned features.
+*   Check the project's [Roadmap (roadmap.md)](../roadmap.md) for planned features.
 
 ```python
 # Example: Using the Data Access Layer
