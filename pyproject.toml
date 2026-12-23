@@ -17,7 +17,7 @@ classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Science/Research",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
+    "License :: OSI Approved :: Apache Software License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.8",
     "Programming Language :: Python :: 3.9",
@@ -56,8 +56,8 @@ dev = [
 populate = "synthetic_population_generator.cli:populate"
 
 [project.urls]
-"Homepage" = "https://github.com/your-username/synthetic-population-generator" # Replace
-"Bug Tracker" = "https://github.com/your-username/synthetic-population-generator/issues" # Replace
+"Homepage" = "https://github.com/edithatogo/populate"
+"Bug Tracker" = "https://github.com/edithatogo/populate/issues"
 # "Documentation" = "link to your readthedocs or github pages site"
 
 [tool.setuptools.packages.find]

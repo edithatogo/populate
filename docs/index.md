@@ -19,6 +19,6 @@ This tool aims to facilitate the creation of synthetic populations for research 
 *   [Contributing](../CONTRIBUTING.md)
 *   [License](../LICENSE)
 
-For a high-level overview of the project's development stages, see the [Roadmap](roadmap.md).
+For a high-level overview of the project's development stages, see the [Roadmap](../roadmap.md).
 
 This project is under active development.
