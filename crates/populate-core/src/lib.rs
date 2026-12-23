@@ -1,6 +1,6 @@
 //! Contract-first deterministic Iterative Proportional Fitting (IPF) core.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use rand::distr::weighted::WeightedIndex;
 use rand::distr::Distribution;
@@ -15,6 +15,7 @@ use tracing::debug;
 pub const SCHEMA_VERSION: u32 = 1;
 pub const EPISTEMIC_CLASS: &str = "modelled_scenario";
 
+/// Domain-agnostic signed governance receipt used to lift a promotion hold.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct CareReceipt {
     pub receipt_id: String,
@@ -37,6 +38,8 @@ pub struct SynthesisSpec {
     #[serde(default)]
     pub total_population_target: Option<f64>,
     #[serde(default)]
+    pub protected_strata_present: bool,
+    #[serde(default)]
     pub care_receipt: Option<CareReceipt>,
 }
 
@@ -48,17 +51,27 @@ impl Default for SynthesisSpec {
             tolerance: 1e-9,
             seed: 20_261_223,
             total_population_target: None,
+            protected_strata_present: false,
             care_receipt: None,
         }
     }
 }
 
+/// One category-tuple target entry within a [`MarginalConstraint`].
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct MarginalTarget {
+    /// Category values aligned positionally with `MarginalConstraint::dimensions`.
+    pub keys: Vec<String>,
+    /// Target population count (non-negative, finite).
+    pub target: f64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct MarginalConstraint {
-    /// Dimension column name in each seed row.
-    pub dimension: String,
-    /// Target population count per category value (non-negative, finite).
-    pub targets: BTreeMap<String, f64>,
+    /// One or more dimension column names (1D marginal or joint cross-tab).
+    pub dimensions: Vec<String>,
+    /// Target counts for each unique key tuple.
+    pub targets: Vec<MarginalTarget>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -89,18 +102,30 @@ pub enum PopulateError {
     EmptySeed,
     #[error("constraints must be non-empty")]
     EmptyConstraints,
+    #[error("constraint dimensions must be non-empty")]
+    EmptyDimensions,
+    #[error("constraint contains duplicate dimension '{0}'")]
+    DuplicateDimension(String),
+    #[error("constraint for dimensions {0:?} must have non-empty targets")]
+    EmptyTargets(Vec<String>),
+    #[error("target key length {got} does not match dimension count {expected}")]
+    KeyLengthMismatch { expected: usize, got: usize },
+    #[error("constraint contains duplicate target key tuple {0:?}")]
+    DuplicateTargetKey(Vec<String>),
     #[error("invalid max_iterations {0}; must be > 0")]
     InvalidMaxIterations(usize),
     #[error("invalid tolerance {0}; must be finite and > 0")]
     InvalidTolerance(f64),
     #[error("invalid total_population_target {0}; must be finite and > 0")]
     InvalidTotalTarget(f64),
+    #[error("invalid weight {value} at index {index}; must be finite and >= 0")]
+    InvalidWeight { index: usize, value: f64 },
     #[error("row {row} is missing dimension '{dimension}'")]
     MissingDimension { row: usize, dimension: String },
-    #[error("constraint '{dimension}' has invalid target {value} for category '{category}'")]
+    #[error("constraint '{dimensions:?}' has invalid target {value} for keys '{keys:?}'")]
     InvalidTarget {
-        dimension: String,
-        category: String,
+        dimensions: Vec<String>,
+        keys: Vec<String>,
         value: f64,
     },
     #[error("serialization error: {0}")]
@@ -125,20 +150,15 @@ fn sha256_hex(bytes: &[u8]) -> String {
     format!("{:x}", hasher.finalize())
 }
 
-fn contains_iloc_iare(rows: &[BTreeMap<String, String>]) -> bool {
-    rows.iter().any(|row| {
-        row.get("geography_level").is_some_and(|v| {
-            let up = v.to_ascii_uppercase();
-            up == "ILOC" || up == "IARE"
-        })
-    })
+fn row_key<'a>(row: &'a BTreeMap<String, String>, dimensions: &[String]) -> Vec<&'a str> {
+    dimensions.iter().map(|d| row[d].as_str()).collect()
 }
 
-/// Fit deterministic IPF weights against marginal constraints.
+/// Fit deterministic IPF weights against 1D or multi-dimensional marginal constraints.
 ///
-/// Reuses uniform initialization and scales each category independently.
-/// Preserves CARE promotion holds when `ILOC`/`IARE` rows lack a valid signed
-/// [`CareReceipt`].
+/// Reuses uniform initialization and scales each category tuple independently.
+/// Preserves promotion holds when `spec.protected_strata_present` is true and
+/// no valid signed [`CareReceipt`] is supplied.
 pub fn synthesize_ipf(
     rows: &[BTreeMap<String, String>],
     constraints: &[MarginalConstraint],
@@ -165,24 +185,49 @@ pub fn synthesize_ipf(
         }
     }
 
+    let mut target_maps: Vec<BTreeMap<Vec<&str>, f64>> = Vec::with_capacity(constraints.len());
     for constraint in constraints {
-        for (idx, row) in rows.iter().enumerate() {
-            if !row.contains_key(&constraint.dimension) {
-                return Err(PopulateError::MissingDimension {
-                    row: idx,
-                    dimension: constraint.dimension.clone(),
-                });
+        if constraint.dimensions.is_empty() {
+            return Err(PopulateError::EmptyDimensions);
+        }
+        let mut seen_dims = BTreeSet::new();
+        for dim in &constraint.dimensions {
+            if !seen_dims.insert(dim.as_str()) {
+                return Err(PopulateError::DuplicateDimension(dim.clone()));
+            }
+            for (idx, row) in rows.iter().enumerate() {
+                if !row.contains_key(dim) {
+                    return Err(PopulateError::MissingDimension {
+                        row: idx,
+                        dimension: dim.clone(),
+                    });
+                }
             }
         }
-        for (category, &value) in &constraint.targets {
-            if !value.is_finite() || value < 0.0 {
+        if constraint.targets.is_empty() {
+            return Err(PopulateError::EmptyTargets(constraint.dimensions.clone()));
+        }
+        let mut map = BTreeMap::new();
+        for entry in &constraint.targets {
+            if entry.keys.len() != constraint.dimensions.len() {
+                return Err(PopulateError::KeyLengthMismatch {
+                    expected: constraint.dimensions.len(),
+                    got: entry.keys.len(),
+                });
+            }
+            if !entry.target.is_finite() || entry.target < 0.0 {
                 return Err(PopulateError::InvalidTarget {
-                    dimension: constraint.dimension.clone(),
-                    category: category.clone(),
-                    value,
+                    dimensions: constraint.dimensions.clone(),
+                    keys: entry.keys.clone(),
+                    value: entry.target,
                 });
             }
+            let key_refs: Vec<&str> = entry.keys.iter().map(String::as_str).collect();
+            if map.insert(key_refs, entry.target).is_some() {
+                return Err(PopulateError::DuplicateTargetKey(entry.keys.clone()));
+            }
         }
+        target_maps.push(map);
     }
 
     let input_bytes = serde_json::to_vec(&(rows, constraints, spec))?;
@@ -198,16 +243,17 @@ pub fn synthesize_ipf(
 
     for iter in 1..=spec.max_iterations {
         iterations = iter;
-        for constraint in constraints {
-            let mut current: BTreeMap<&str, f64> = BTreeMap::new();
+        for (constraint, target_map) in constraints.iter().zip(target_maps.iter()) {
+            let mut current: BTreeMap<Vec<&str>, f64> = BTreeMap::new();
             for (row, &w) in rows.iter().zip(weights.iter()) {
-                let key = row[&constraint.dimension].as_str();
-                *current.entry(key).or_insert(0.0) += w;
+                *current
+                    .entry(row_key(row, &constraint.dimensions))
+                    .or_insert(0.0) += w;
             }
             for (row, w) in rows.iter().zip(weights.iter_mut()) {
-                let key = row[&constraint.dimension].as_str();
-                if let Some(&target) = constraint.targets.get(key) {
-                    let cur = current.get(key).copied().unwrap_or(0.0);
+                let key = row_key(row, &constraint.dimensions);
+                if let Some(&target) = target_map.get(key.as_slice()) {
+                    let cur = current.get(key.as_slice()).copied().unwrap_or(0.0);
                     if target == 0.0 {
                         *w = 0.0;
                     } else if cur > 0.0 {
@@ -231,14 +277,15 @@ pub fn synthesize_ipf(
         sq_err_sum = 0.0;
         n_cells = 0;
         target_sum_for_srmse = 0.0;
-        for constraint in constraints {
-            let mut current: BTreeMap<&str, f64> = BTreeMap::new();
+        for (constraint, target_map) in constraints.iter().zip(target_maps.iter()) {
+            let mut current: BTreeMap<Vec<&str>, f64> = BTreeMap::new();
             for (row, &w) in rows.iter().zip(weights.iter()) {
-                let key = row[&constraint.dimension].as_str();
-                *current.entry(key).or_insert(0.0) += w;
+                *current
+                    .entry(row_key(row, &constraint.dimensions))
+                    .or_insert(0.0) += w;
             }
-            for (category, &target) in &constraint.targets {
-                let cur = current.get(category.as_str()).copied().unwrap_or(0.0);
+            for (key, &target) in target_map {
+                let cur = current.get(key.as_slice()).copied().unwrap_or(0.0);
                 let err = (cur - target).abs();
                 if err > max_residual {
                     max_residual = err;
@@ -262,14 +309,14 @@ pub fn synthesize_ipf(
     } else {
         0.0
     };
+    let total_weight: f64 = weights.iter().sum();
     let output_sha256 = sha256_hex(&serde_json::to_vec(&weights)?);
     let has_care_signed = spec
         .care_receipt
         .as_ref()
         .is_some_and(CareReceipt::is_valid);
-    let public_promotion_hold = contains_iloc_iare(rows) && !has_care_signed;
+    let public_promotion_hold = spec.protected_strata_present && !has_care_signed;
 
-    let total_weight: f64 = weights.iter().sum();
     Ok(SynthesisResult {
         weights,
         receipt: SynthesisReceipt {
@@ -285,6 +332,51 @@ pub fn synthesize_ipf(
             public_promotion_hold,
         },
     })
+}
+
+/// Deterministic Truncate-Replicate-Sample (TRS) integerization of continuous weights.
+///
+/// Guarantees `counts.iter().sum::<u64>() == weights.iter().sum::<f64>().round() as u64`
+/// for non-negative finite weights using `ChaCha8Rng`.
+pub fn integerize_trs(weights: &[f64], seed: u64) -> Result<Vec<u64>, PopulateError> {
+    if weights.is_empty() {
+        return Err(PopulateError::EmptySeed);
+    }
+    let mut floors = Vec::with_capacity(weights.len());
+    let mut remainders = Vec::with_capacity(weights.len());
+    let mut total = 0.0_f64;
+    for (index, &value) in weights.iter().enumerate() {
+        if !value.is_finite() || value < 0.0 {
+            return Err(PopulateError::InvalidWeight { index, value });
+        }
+        let floored = value.floor();
+        floors.push(floored as u64);
+        remainders.push((value - floored).max(0.0));
+        total += value;
+    }
+
+    let total_rounded = total.round() as u64;
+    let floor_sum: u64 = floors.iter().sum();
+    let deficit = total_rounded.saturating_sub(floor_sum);
+    if deficit == 0 {
+        return Ok(floors);
+    }
+
+    let mut rng = ChaCha8Rng::seed_from_u64(seed);
+    let mut drawn = 0u64;
+    while drawn < deficit {
+        let rem_sum: f64 = remainders.iter().sum();
+        if rem_sum <= 0.0 {
+            break;
+        }
+        let dist =
+            WeightedIndex::new(&remainders).map_err(|e| PopulateError::Sampling(e.to_string()))?;
+        let idx = dist.sample(&mut rng);
+        floors[idx] += 1;
+        remainders[idx] = 0.0;
+        drawn += 1;
+    }
+    Ok(floors)
 }
 
 /// Deterministic weighted row sampling using `ChaCha8Rng`.
@@ -312,6 +404,13 @@ mod tests {
             .collect()
     }
 
+    fn target(keys: &[&str], val: f64) -> MarginalTarget {
+        MarginalTarget {
+            keys: keys.iter().map(|s| (*s).to_string()).collect(),
+            target: val,
+        }
+    }
+
     #[test]
     fn ipf_matches_exact_2x2_solution() {
         let rows = vec![
@@ -322,12 +421,12 @@ mod tests {
         ];
         let constraints = vec![
             MarginalConstraint {
-                dimension: "age_band".into(),
-                targets: BTreeMap::from([("18-44".into(), 60.0), ("45+".into(), 40.0)]),
+                dimensions: vec!["age_band".into()],
+                targets: vec![target(&["18-44"], 60.0), target(&["45+"], 40.0)],
             },
             MarginalConstraint {
-                dimension: "remoteness".into(),
-                targets: BTreeMap::from([("outer_regional".into(), 70.0), ("remote".into(), 30.0)]),
+                dimensions: vec!["remoteness".into()],
+                targets: vec![target(&["outer_regional"], 70.0), target(&["remote"], 30.0)],
             },
         ];
         let spec = SynthesisSpec {
@@ -346,18 +445,48 @@ mod tests {
     }
 
     #[test]
-    fn care_hold_enforced_for_iloc_iare_without_signed_receipt() {
+    fn ipf_supports_2d_joint_marginal_constraints() {
         let rows = vec![
-            row(&[("geography_level", "ILOC"), ("band", "a")]),
-            row(&[("geography_level", "ILOC"), ("band", "b")]),
+            row(&[("age_band", "18-44"), ("remoteness", "outer_regional")]),
+            row(&[("age_band", "18-44"), ("remoteness", "remote")]),
+            row(&[("age_band", "45+"), ("remoteness", "outer_regional")]),
+            row(&[("age_band", "45+"), ("remoteness", "remote")]),
         ];
         let constraints = vec![MarginalConstraint {
-            dimension: "band".into(),
-            targets: BTreeMap::from([("a".into(), 10.0), ("b".into(), 10.0)]),
+            dimensions: vec!["age_band".into(), "remoteness".into()],
+            targets: vec![
+                target(&["18-44", "outer_regional"], 45.0),
+                target(&["18-44", "remote"], 15.0),
+                target(&["45+", "outer_regional"], 25.0),
+                target(&["45+", "remote"], 15.0),
+            ],
+        }];
+        let res = synthesize_ipf(&rows, &constraints, &SynthesisSpec::default()).unwrap();
+        assert!(res.receipt.converged);
+        assert_eq!(res.weights, vec![45.0, 15.0, 25.0, 15.0]);
+    }
+
+    #[test]
+    fn trs_integerization_conserves_total_and_is_deterministic() {
+        let weights = [1.4, 2.6, 0.3, 3.7, 2.0];
+        let a = integerize_trs(&weights, 42).unwrap();
+        let b = integerize_trs(&weights, 42).unwrap();
+        assert_eq!(a, b);
+        let expected_total = weights.iter().sum::<f64>().round() as u64;
+        assert_eq!(a.iter().sum::<u64>(), expected_total);
+    }
+
+    #[test]
+    fn protected_strata_hold_requires_signed_receipt() {
+        let rows = vec![row(&[("band", "a")]), row(&[("band", "b")])];
+        let constraints = vec![MarginalConstraint {
+            dimensions: vec!["band".into()],
+            targets: vec![target(&["a"], 10.0), target(&["b"], 10.0)],
         }];
         let unsigned = SynthesisSpec {
+            protected_strata_present: true,
             care_receipt: Some(CareReceipt {
-                receipt_id: "care-1".into(),
+                receipt_id: "gov-1".into(),
                 signed_by: "   ".into(),
             }),
             ..SynthesisSpec::default()
@@ -370,8 +499,9 @@ mod tests {
         );
 
         let signed = SynthesisSpec {
+            protected_strata_present: true,
             care_receipt: Some(CareReceipt {
-                receipt_id: "care-1".into(),
+                receipt_id: "gov-1".into(),
                 signed_by: "panel".into(),
             }),
             ..SynthesisSpec::default()

@@ -1,7 +1,14 @@
 # Plan: Contract-First Rust `populate-core`
 
-- [x] Scaffold Cargo workspace with `crates/populate-core` (`SynthesisSpec`, `MarginalConstraint`, `SynthesisResult`, `SynthesisReceipt`, `CareReceipt`).
-- [x] Implement `synthesize_ipf`, `sample_indices` (`ChaCha8Rng`), JSON Schema export (`schemars`), and SHA-256 receipts.
-- [x] Align with `edithatogo/repository-standards` via `.github/repository-standards.json` and pinned `.github/workflows/rust-maintenance.yml`.
-- [ ] Add `crates/populate-py` (`pyo3` + `maturin` transport-only bindings) and Arrow/Polars I/O.
-- [ ] Repair/retire legacy corrupted Python files under `src/` after Stage A parity is signed off by `edithatogo/digitalequity`.
+- [x] **Slice 1 — Core Contracts & Self-Maintenance:**
+  - [x] Scaffold Cargo workspace with `crates/populate-core` (`SynthesisSpec`, `MarginalConstraint`, `MarginalTarget`, `SynthesisResult`, `SynthesisReceipt`, `CareReceipt`).
+  - [x] Support 1D and multi-dimensional joint marginal IPF (`dimensions: Vec<String>`), TRS integerization (`integerize_trs`), deterministic `ChaCha8Rng` sampling, JSON Schema export (`schemars`), and SHA-256 receipts.
+  - [x] Keep `populate-core` domain-agnostic (`protected_strata_present` instead of hardcoded `ILOC`/`IARE`).
+  - [x] Add `schemas/cohort_v1.schema.json` (JSON Schema 2020-12).
+  - [x] Align with `edithatogo/repository-standards` via `.github/repository-standards.json` and pinned `.github/workflows/rust-maintenance.yml`.
+- [ ] **Slice 2 — Columnar Storage & Python Transport:**
+  - [ ] Switch internal IPF indexing to compact `Vec<u32>` category codes for 100k–2M rows.
+  - [ ] Add `crates/populate-python` (`pyo3` + `maturin`) with Arrow IPC / Parquet I/O (zero solver logic in Python).
+- [ ] **Slice 3 — Stage A Parity & Legacy Retirement:**
+  - [ ] Record passing Stage A parity receipts for `cohort_v1` consumed by `edithatogo/Syspop` and `edithatogo/digitalequity`.
+  - [ ] Only after Stage A parity is signed off, retire/archive corrupted legacy Python files under `src/`.
