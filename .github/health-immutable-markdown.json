@@ -19,7 +19,7 @@
     },
     {
       "path": "docs/index.md",
-      "sha256": "7ac3e590b66df15d83db7ba530a0e9afe8c8a5571fd28341f4a473a2660212b4"
+      "sha256": "07e997291f8071a4c1d322fef02d451b6b811615237b4cc98a4eab9df05c572c"
     },
     {
       "path": "docs/research/conditional_synthesis.md",
@@ -27,7 +27,7 @@
     },
     {
       "path": "docs/usage.md",
-      "sha256": "1a0ad7f12c6be79e259ddc13bb32a8337d30e2f424e52aec19e0b663d797fc98"
+      "sha256": "b24bb34371432eda08c4d57bfe2c2b4c06c0d41f211e7d7d8c1d6799b046bc57"
     },
     {
       "path": "gemini.md",
