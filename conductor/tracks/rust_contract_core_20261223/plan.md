@@ -7,7 +7,7 @@
   - [x] Add `schemas/cohort_v1.schema.json` (JSON Schema 2020-12) with `medallion_layer: "silver"` and optional `privacy_budget`.
   - [x] Align with `edithatogo/repository-standards` via `.github/repository-standards.json` and pinned `.github/workflows/rust-maintenance.yml`.
 - [ ] **Slice 2 — Columnar Storage & Python Transport:**
-  - [ ] Switch internal IPF indexing to compact `Vec<u32>` category codes for 100k–2M rows.
+  - [x] Switch internal IPF indexing to compact `Vec<u32>` category codes (`synthesize_ipf_columnar`) for 100k–2M rows.
   - [ ] Add `crates/populate-python` (`pyo3` + `maturin`) with Arrow IPC / Parquet / C Data Interface (`arrow-ffi`) I/O (zero solver logic in Python).
 - [ ] **Slice 3 — Stage A Parity & Legacy Retirement:**
   - [ ] Record passing Stage A parity receipts for `cohort_v1` consumed by `edithatogo/Syspop` and `edithatogo/digitalequity`.

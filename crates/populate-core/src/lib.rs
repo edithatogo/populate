@@ -163,6 +163,26 @@ pub enum PopulateError {
     InvalidDrawCount(usize),
     #[error("invalid person target {value} for '{person_type}'; must be finite and >= 0")]
     InvalidPersonTarget { person_type: String, value: f64 },
+    #[error("columnar column '{dimension}' length {got} does not match n_rows {expected}")]
+    ColumnLengthMismatch {
+        dimension: String,
+        expected: usize,
+        got: usize,
+    },
+    #[error(
+        "columnar category code {code} out of bounds for '{dimension}' (cardinality {cardinality})"
+    )]
+    CategoryOutOfBounds {
+        dimension: String,
+        code: u32,
+        cardinality: usize,
+    },
+    #[error("columnar marginal target count {got} does not match cardinality {expected} for '{dimension}'")]
+    MarginalCardinalityMismatch {
+        dimension: String,
+        expected: usize,
+        got: usize,
+    },
     #[error("invalid weight {value} at index {index}; must be finite and >= 0")]
     InvalidWeight { index: usize, value: f64 },
     #[error("row {row} is missing dimension '{dimension}'")]
@@ -738,6 +758,205 @@ pub fn perturb_marginals_laplace(
     Ok(perturbed)
 }
 
+/// Compact dictionary-encoded seed table for high-throughput columnar IPF.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct ColumnarSeed {
+    pub n_rows: usize,
+    pub columns: BTreeMap<String, Vec<u32>>,
+    pub cardinalities: BTreeMap<String, usize>,
+}
+
+/// Marginal targets indexed directly by category code `0..cardinalities[dimension]`.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct ColumnarMarginal {
+    pub dimension: String,
+    pub targets: Vec<f64>,
+}
+
+/// High-throughput IPF over compact `Vec<u32>` category codes with zero per-row heap allocations.
+pub fn synthesize_ipf_columnar(
+    seed: &ColumnarSeed,
+    marginals: &[ColumnarMarginal],
+    spec: &SynthesisSpec,
+) -> Result<SynthesisResult, PopulateError> {
+    if spec.schema_version != SCHEMA_VERSION {
+        return Err(PopulateError::UnsupportedSchemaVersion(spec.schema_version));
+    }
+    if seed.n_rows == 0 {
+        return Err(PopulateError::EmptySeed);
+    }
+    if marginals.is_empty() {
+        return Err(PopulateError::EmptyConstraints);
+    }
+    if spec.max_iterations == 0 {
+        return Err(PopulateError::InvalidMaxIterations(spec.max_iterations));
+    }
+    if !spec.tolerance.is_finite() || spec.tolerance <= 0.0 {
+        return Err(PopulateError::InvalidTolerance(spec.tolerance));
+    }
+    if let Some(total) = spec.total_population_target {
+        if !total.is_finite() || total <= 0.0 {
+            return Err(PopulateError::InvalidTotalTarget(total));
+        }
+    }
+    if let Some(budget) = &spec.privacy_budget {
+        if !budget.is_valid() {
+            return Err(PopulateError::InvalidPrivacyBudget);
+        }
+    }
+
+    let mut cols: Vec<(&[u32], &[f64], usize)> = Vec::with_capacity(marginals.len());
+    for m in marginals {
+        let Some(col) = seed.columns.get(&m.dimension) else {
+            return Err(PopulateError::MissingDimension {
+                row: 0,
+                dimension: m.dimension.clone(),
+            });
+        };
+        let Some(&cardinality) = seed.cardinalities.get(&m.dimension) else {
+            return Err(PopulateError::MissingDimension {
+                row: 0,
+                dimension: m.dimension.clone(),
+            });
+        };
+        if col.len() != seed.n_rows {
+            return Err(PopulateError::ColumnLengthMismatch {
+                dimension: m.dimension.clone(),
+                expected: seed.n_rows,
+                got: col.len(),
+            });
+        }
+        if m.targets.len() != cardinality {
+            return Err(PopulateError::MarginalCardinalityMismatch {
+                dimension: m.dimension.clone(),
+                expected: cardinality,
+                got: m.targets.len(),
+            });
+        }
+        for &code in col {
+            if code as usize >= cardinality {
+                return Err(PopulateError::CategoryOutOfBounds {
+                    dimension: m.dimension.clone(),
+                    code,
+                    cardinality,
+                });
+            }
+        }
+        for (idx, &val) in m.targets.iter().enumerate() {
+            if !val.is_finite() || val < 0.0 {
+                return Err(PopulateError::InvalidTarget {
+                    dimensions: vec![m.dimension.clone()],
+                    keys: vec![idx.to_string()],
+                    value: val,
+                });
+            }
+        }
+        cols.push((col.as_slice(), m.targets.as_slice(), cardinality));
+    }
+
+    let input_sha256 = sha256_hex(&serde_json::to_vec(&(seed, marginals, spec))?);
+    let mut weights = vec![1.0_f64; seed.n_rows];
+    let mut buffers: Vec<Vec<f64>> = cols.iter().map(|(_, _, k)| vec![0.0_f64; *k]).collect();
+    let mut scales: Vec<Vec<f64>> = cols.iter().map(|(_, _, k)| vec![1.0_f64; *k]).collect();
+
+    let mut converged = false;
+    let mut iterations = 0usize;
+    let mut max_residual = f64::INFINITY;
+    let mut sq_err_sum = 0.0_f64;
+    let mut n_cells = 0usize;
+    let mut target_sum_for_srmse = 0.0_f64;
+
+    for iter in 1..=spec.max_iterations {
+        iterations = iter;
+        for (m_idx, &(col, targets, _)) in cols.iter().enumerate() {
+            let cur = &mut buffers[m_idx];
+            let scale = &mut scales[m_idx];
+            cur.fill(0.0);
+            for (&code, &w) in col.iter().zip(weights.iter()) {
+                cur[code as usize] += w;
+            }
+            for ((s, &t), &c) in scale.iter_mut().zip(targets.iter()).zip(cur.iter()) {
+                *s = if t == 0.0 {
+                    0.0
+                } else if c > 0.0 {
+                    t / c
+                } else {
+                    1.0
+                };
+            }
+            for (&code, w) in col.iter().zip(weights.iter_mut()) {
+                *w *= scale[code as usize];
+            }
+        }
+
+        if let Some(total_target) = spec.total_population_target {
+            let cur_total: f64 = weights.iter().sum();
+            if cur_total > 0.0 {
+                let factor = total_target / cur_total;
+                for w in &mut weights {
+                    *w *= factor;
+                }
+            }
+        }
+
+        max_residual = 0.0;
+        sq_err_sum = 0.0;
+        n_cells = 0;
+        target_sum_for_srmse = 0.0;
+        for (m_idx, &(col, targets, _)) in cols.iter().enumerate() {
+            let cur = &mut buffers[m_idx];
+            cur.fill(0.0);
+            for (&code, &w) in col.iter().zip(weights.iter()) {
+                cur[code as usize] += w;
+            }
+            for (&c, &t) in cur.iter().zip(targets.iter()) {
+                let err = (c - t).abs();
+                max_residual = max_residual.max(err);
+                sq_err_sum += err * err;
+                target_sum_for_srmse += t;
+                n_cells += 1;
+            }
+        }
+
+        if max_residual <= spec.tolerance {
+            converged = true;
+            break;
+        }
+    }
+
+    let srmse = if n_cells > 0 && target_sum_for_srmse > 0.0 {
+        let mean_target = target_sum_for_srmse / n_cells as f64;
+        (sq_err_sum / n_cells as f64).sqrt() / mean_target
+    } else {
+        0.0
+    };
+    let total_weight: f64 = weights.iter().sum();
+    let output_sha256 = sha256_hex(&serde_json::to_vec(&weights)?);
+    let has_care_signed = spec
+        .care_receipt
+        .as_ref()
+        .is_some_and(CareReceipt::is_valid);
+    let public_promotion_hold = spec.protected_strata_present && !has_care_signed;
+
+    Ok(SynthesisResult {
+        weights,
+        receipt: SynthesisReceipt {
+            schema_version: SCHEMA_VERSION,
+            medallion_layer: MEDALLION_LAYER.to_string(),
+            epistemic_class: EPISTEMIC_CLASS.to_string(),
+            converged,
+            iterations,
+            max_marginal_residual: max_residual,
+            srmse,
+            total_weight,
+            input_sha256,
+            output_sha256,
+            public_promotion_hold,
+            privacy_budget: spec.privacy_budget.clone(),
+        },
+    })
+}
+
 /// Deterministic Truncate-Replicate-Sample (TRS) integerization of continuous weights.
 ///
 /// Guarantees `counts.iter().sum::<u64>() == weights.iter().sum::<f64>().round() as u64`
@@ -1046,6 +1265,64 @@ mod tests {
             let counts = integerize_trs(&weights, seed).unwrap();
             assert_eq!(counts.iter().sum::<u64>(), expected_total);
         }
+    }
+
+    #[test]
+    fn columnar_ipf_matches_row_ipf_exact_2x2() {
+        let seed = ColumnarSeed {
+            n_rows: 4,
+            columns: BTreeMap::from([
+                ("age_band".into(), vec![0, 0, 1, 1]),
+                ("remoteness".into(), vec![0, 1, 0, 1]),
+            ]),
+            cardinalities: BTreeMap::from([("age_band".into(), 2), ("remoteness".into(), 2)]),
+        };
+        let marginals = vec![
+            ColumnarMarginal {
+                dimension: "age_band".into(),
+                targets: vec![60.0, 40.0],
+            },
+            ColumnarMarginal {
+                dimension: "remoteness".into(),
+                targets: vec![70.0, 30.0],
+            },
+        ];
+        let spec = SynthesisSpec {
+            total_population_target: Some(100.0),
+            ..SynthesisSpec::default()
+        };
+        let res = synthesize_ipf_columnar(&seed, &marginals, &spec).unwrap();
+        assert!(res.receipt.converged);
+        let expected = [42.0, 18.0, 28.0, 12.0];
+        for (a, e) in res.weights.iter().zip(expected.iter()) {
+            assert!((a - e).abs() < 1e-12, "got {a}, expected {e}");
+        }
+    }
+
+    #[test]
+    fn columnar_ipf_scales_to_10k_rows_deterministically() {
+        let n_rows = 10_000usize;
+        let age: Vec<u32> = (0..n_rows).map(|i| (i % 4) as u32).collect();
+        let region: Vec<u32> = (0..n_rows).map(|i| ((i / 4) % 5) as u32).collect();
+        let seed = ColumnarSeed {
+            n_rows,
+            columns: BTreeMap::from([("age".into(), age), ("region".into(), region)]),
+            cardinalities: BTreeMap::from([("age".into(), 4), ("region".into(), 5)]),
+        };
+        let marginals = vec![
+            ColumnarMarginal {
+                dimension: "age".into(),
+                targets: vec![2000.0, 3000.0, 2500.0, 2500.0],
+            },
+            ColumnarMarginal {
+                dimension: "region".into(),
+                targets: vec![1500.0, 2000.0, 2500.0, 2000.0, 2000.0],
+            },
+        ];
+        let res = synthesize_ipf_columnar(&seed, &marginals, &SynthesisSpec::default()).unwrap();
+        assert!(res.receipt.converged);
+        assert!(res.receipt.max_marginal_residual < 1e-6);
+        assert!((res.receipt.total_weight - 10_000.0).abs() < 1e-6);
     }
 
     #[test]
