@@ -28,7 +28,7 @@
 
 1.  **Clone the repository:**
     ```bash
-    git clone https://github.com/your-username/synthetic-population-generator.git # Replace with your actual repository URL
+    git clone https://github.com/edithatogo/populate.git
     cd synthetic-population-generator
     ```
 
