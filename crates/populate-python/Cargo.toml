@@ -1,0 +1,19 @@
+[package]
+name = "populate-python"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Thin transport-only PyO3 bindings for populate-core."
+
+[lib]
+name = "_populate_native"
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+populate-core.workspace = true
+pyo3.workspace = true
+serde_json.workspace = true
