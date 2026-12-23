@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use rand::distr::weighted::WeightedIndex;
 use rand::distr::Distribution;
-use rand::SeedableRng;
+use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use schemars::{schema_for, JsonSchema};
 use serde::{Deserialize, Serialize};
@@ -148,6 +148,21 @@ pub enum PopulateError {
         "invalid privacy_budget: epsilon must be > 0, delta >= 0, finite, and mechanism non-blank"
     )]
     InvalidPrivacyBudget,
+    #[error(
+        "invalid interval bounds [{low}, {high}] for dimensions {dimensions:?}, keys {keys:?}"
+    )]
+    InvalidIntervalBounds {
+        dimensions: Vec<String>,
+        keys: Vec<String>,
+        low: f64,
+        high: f64,
+    },
+    #[error("invalid sensitivity {0}; must be finite and > 0")]
+    InvalidSensitivity(f64),
+    #[error("invalid draw count {0}; must be >= 1")]
+    InvalidDrawCount(usize),
+    #[error("invalid person target {value} for '{person_type}'; must be finite and >= 0")]
+    InvalidPersonTarget { person_type: String, value: f64 },
     #[error("invalid weight {value} at index {index}; must be finite and >= 0")]
     InvalidWeight { index: usize, value: f64 },
     #[error("row {row} is missing dimension '{dimension}'")]
@@ -371,6 +386,358 @@ pub fn synthesize_ipf(
     })
 }
 
+/// Household seed record for joint household-and-person Iterative Proportional Updating (IPU).
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct HouseholdRow {
+    pub household_id: String,
+    pub attributes: BTreeMap<String, String>,
+    pub person_counts: BTreeMap<String, usize>,
+}
+
+/// One interval-valued target entry for credal marginal ensembles.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct IntervalMarginalTarget {
+    pub keys: Vec<String>,
+    pub low: f64,
+    pub high: f64,
+}
+
+/// Multi-dimensional marginal constraint with interval bounds `[low, high]`.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct IntervalMarginalConstraint {
+    pub dimensions: Vec<String>,
+    pub targets: Vec<IntervalMarginalTarget>,
+}
+
+/// One deterministic synthesis draw from a credal marginal ensemble.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct CredalDraw {
+    pub draw_id: usize,
+    pub result: SynthesisResult,
+}
+
+/// Joint household-and-person Iterative Proportional Updating (IPU).
+pub fn synthesize_ipu(
+    households: &[HouseholdRow],
+    household_constraints: &[MarginalConstraint],
+    person_targets: &BTreeMap<String, f64>,
+    spec: &SynthesisSpec,
+) -> Result<SynthesisResult, PopulateError> {
+    if spec.schema_version != SCHEMA_VERSION {
+        return Err(PopulateError::UnsupportedSchemaVersion(spec.schema_version));
+    }
+    if households.is_empty() {
+        return Err(PopulateError::EmptySeed);
+    }
+    if household_constraints.is_empty() && person_targets.is_empty() {
+        return Err(PopulateError::EmptyConstraints);
+    }
+    if spec.max_iterations == 0 {
+        return Err(PopulateError::InvalidMaxIterations(spec.max_iterations));
+    }
+    if !spec.tolerance.is_finite() || spec.tolerance <= 0.0 {
+        return Err(PopulateError::InvalidTolerance(spec.tolerance));
+    }
+    if let Some(total) = spec.total_population_target {
+        if !total.is_finite() || total <= 0.0 {
+            return Err(PopulateError::InvalidTotalTarget(total));
+        }
+    }
+    if let Some(budget) = &spec.privacy_budget {
+        if !budget.is_valid() {
+            return Err(PopulateError::InvalidPrivacyBudget);
+        }
+    }
+    for (person_type, &val) in person_targets {
+        if !val.is_finite() || val < 0.0 {
+            return Err(PopulateError::InvalidPersonTarget {
+                person_type: person_type.clone(),
+                value: val,
+            });
+        }
+    }
+
+    let mut target_maps: Vec<BTreeMap<Vec<&str>, f64>> =
+        Vec::with_capacity(household_constraints.len());
+    for constraint in household_constraints {
+        if constraint.dimensions.is_empty() {
+            return Err(PopulateError::EmptyDimensions);
+        }
+        let mut seen_dims = BTreeSet::new();
+        for dim in &constraint.dimensions {
+            if !seen_dims.insert(dim.as_str()) {
+                return Err(PopulateError::DuplicateDimension(dim.clone()));
+            }
+            for (idx, hh) in households.iter().enumerate() {
+                if !hh.attributes.contains_key(dim) {
+                    return Err(PopulateError::MissingDimension {
+                        row: idx,
+                        dimension: dim.clone(),
+                    });
+                }
+            }
+        }
+        if constraint.targets.is_empty() {
+            return Err(PopulateError::EmptyTargets(constraint.dimensions.clone()));
+        }
+        let mut map = BTreeMap::new();
+        for entry in &constraint.targets {
+            if entry.keys.len() != constraint.dimensions.len() {
+                return Err(PopulateError::KeyLengthMismatch {
+                    expected: constraint.dimensions.len(),
+                    got: entry.keys.len(),
+                });
+            }
+            if !entry.target.is_finite() || entry.target < 0.0 {
+                return Err(PopulateError::InvalidTarget {
+                    dimensions: constraint.dimensions.clone(),
+                    keys: entry.keys.clone(),
+                    value: entry.target,
+                });
+            }
+            let key_refs: Vec<&str> = entry.keys.iter().map(String::as_str).collect();
+            if map.insert(key_refs, entry.target).is_some() {
+                return Err(PopulateError::DuplicateTargetKey(entry.keys.clone()));
+            }
+        }
+        target_maps.push(map);
+    }
+
+    let input_sha256 = sha256_hex(&serde_json::to_vec(&(
+        households,
+        household_constraints,
+        person_targets,
+        spec,
+    ))?);
+
+    let mut weights = vec![1.0_f64; households.len()];
+    let mut converged = false;
+    let mut iterations = 0usize;
+    let mut max_residual = f64::INFINITY;
+    let mut sq_err_sum = 0.0_f64;
+    let mut n_cells = 0usize;
+    let mut target_sum_for_srmse = 0.0_f64;
+
+    for iter in 1..=spec.max_iterations {
+        iterations = iter;
+        for (constraint, target_map) in household_constraints.iter().zip(target_maps.iter()) {
+            let mut current: BTreeMap<Vec<&str>, f64> = BTreeMap::new();
+            for (hh, &w) in households.iter().zip(weights.iter()) {
+                *current
+                    .entry(row_key(&hh.attributes, &constraint.dimensions))
+                    .or_insert(0.0) += w;
+            }
+            for (hh, w) in households.iter().zip(weights.iter_mut()) {
+                let key = row_key(&hh.attributes, &constraint.dimensions);
+                if let Some(&target) = target_map.get(key.as_slice()) {
+                    let cur = current.get(key.as_slice()).copied().unwrap_or(0.0);
+                    if target == 0.0 {
+                        *w = 0.0;
+                    } else if cur > 0.0 {
+                        *w *= target / cur;
+                    }
+                }
+            }
+        }
+
+        for (person_type, &target) in person_targets {
+            let cur: f64 = households
+                .iter()
+                .zip(weights.iter())
+                .map(|(hh, &w)| w * hh.person_counts.get(person_type).copied().unwrap_or(0) as f64)
+                .sum();
+            for (hh, w) in households.iter().zip(weights.iter_mut()) {
+                let cnt = hh.person_counts.get(person_type).copied().unwrap_or(0);
+                if cnt > 0 {
+                    if target == 0.0 {
+                        *w = 0.0;
+                    } else if cur > 0.0 {
+                        *w *= target / cur;
+                    }
+                }
+            }
+        }
+
+        if let Some(total_target) = spec.total_population_target {
+            let cur_total: f64 = weights.iter().sum();
+            if cur_total > 0.0 {
+                let factor = total_target / cur_total;
+                for w in &mut weights {
+                    *w *= factor;
+                }
+            }
+        }
+
+        max_residual = 0.0;
+        sq_err_sum = 0.0;
+        n_cells = 0;
+        target_sum_for_srmse = 0.0;
+        for (constraint, target_map) in household_constraints.iter().zip(target_maps.iter()) {
+            let mut current: BTreeMap<Vec<&str>, f64> = BTreeMap::new();
+            for (hh, &w) in households.iter().zip(weights.iter()) {
+                *current
+                    .entry(row_key(&hh.attributes, &constraint.dimensions))
+                    .or_insert(0.0) += w;
+            }
+            for (key, &target) in target_map {
+                let cur = current.get(key.as_slice()).copied().unwrap_or(0.0);
+                let err = (cur - target).abs();
+                max_residual = max_residual.max(err);
+                sq_err_sum += err * err;
+                target_sum_for_srmse += target;
+                n_cells += 1;
+            }
+        }
+        for (person_type, &target) in person_targets {
+            let cur: f64 = households
+                .iter()
+                .zip(weights.iter())
+                .map(|(hh, &w)| w * hh.person_counts.get(person_type).copied().unwrap_or(0) as f64)
+                .sum();
+            let err = (cur - target).abs();
+            max_residual = max_residual.max(err);
+            sq_err_sum += err * err;
+            target_sum_for_srmse += target;
+            n_cells += 1;
+        }
+        if max_residual <= spec.tolerance {
+            converged = true;
+            break;
+        }
+    }
+
+    let srmse = if n_cells > 0 && target_sum_for_srmse > 0.0 {
+        let mean_target = target_sum_for_srmse / n_cells as f64;
+        (sq_err_sum / n_cells as f64).sqrt() / mean_target
+    } else {
+        0.0
+    };
+    let total_weight: f64 = weights.iter().sum();
+    let output_sha256 = sha256_hex(&serde_json::to_vec(&weights)?);
+    let has_care_signed = spec
+        .care_receipt
+        .as_ref()
+        .is_some_and(CareReceipt::is_valid);
+    let public_promotion_hold = spec.protected_strata_present && !has_care_signed;
+
+    Ok(SynthesisResult {
+        weights,
+        receipt: SynthesisReceipt {
+            schema_version: SCHEMA_VERSION,
+            medallion_layer: MEDALLION_LAYER.to_string(),
+            epistemic_class: EPISTEMIC_CLASS.to_string(),
+            converged,
+            iterations,
+            max_marginal_residual: max_residual,
+            srmse,
+            total_weight,
+            input_sha256,
+            output_sha256,
+            public_promotion_hold,
+            privacy_budget: spec.privacy_budget.clone(),
+        },
+    })
+}
+
+/// Generate a deterministic credal ensemble from interval marginal bounds `[low, high]`.
+///
+/// Draw 0 uses exact lower bounds, draw 1 (when `n_draws >= 2`) uses exact upper bounds,
+/// and subsequent draws sample uniformly inside `[low, high]` for `paignia`/`voiage` PSA.
+pub fn synthesize_credal_ensemble(
+    rows: &[BTreeMap<String, String>],
+    interval_constraints: &[IntervalMarginalConstraint],
+    spec: &SynthesisSpec,
+    n_draws: usize,
+) -> Result<Vec<CredalDraw>, PopulateError> {
+    if n_draws == 0 {
+        return Err(PopulateError::InvalidDrawCount(n_draws));
+    }
+    for ic in interval_constraints {
+        for t in &ic.targets {
+            if !t.low.is_finite() || !t.high.is_finite() || t.low < 0.0 || t.low > t.high {
+                return Err(PopulateError::InvalidIntervalBounds {
+                    dimensions: ic.dimensions.clone(),
+                    keys: t.keys.clone(),
+                    low: t.low,
+                    high: t.high,
+                });
+            }
+        }
+    }
+
+    let mut draws = Vec::with_capacity(n_draws);
+    for draw_id in 0..n_draws {
+        let mut rng = ChaCha8Rng::seed_from_u64(spec.seed.wrapping_add(draw_id as u64));
+        let concrete: Vec<MarginalConstraint> = interval_constraints
+            .iter()
+            .map(|ic| MarginalConstraint {
+                dimensions: ic.dimensions.clone(),
+                targets: ic
+                    .targets
+                    .iter()
+                    .map(|t| {
+                        let val = if draw_id == 0 {
+                            t.low
+                        } else if draw_id == 1 {
+                            t.high
+                        } else {
+                            t.low + (t.high - t.low) * rng.random::<f64>()
+                        };
+                        MarginalTarget {
+                            keys: t.keys.clone(),
+                            target: val,
+                        }
+                    })
+                    .collect(),
+            })
+            .collect();
+        let draw_spec = SynthesisSpec {
+            seed: spec.seed.wrapping_add(draw_id as u64),
+            ..spec.clone()
+        };
+        let result = synthesize_ipf(rows, &concrete, &draw_spec)?;
+        draws.push(CredalDraw { draw_id, result });
+    }
+    Ok(draws)
+}
+
+/// Apply deterministic Laplace perturbation to marginal targets under `budget`.
+pub fn perturb_marginals_laplace(
+    constraints: &[MarginalConstraint],
+    sensitivity: f64,
+    budget: &PrivacyBudget,
+    seed: u64,
+) -> Result<Vec<MarginalConstraint>, PopulateError> {
+    if !sensitivity.is_finite() || sensitivity <= 0.0 {
+        return Err(PopulateError::InvalidSensitivity(sensitivity));
+    }
+    if !budget.is_valid() {
+        return Err(PopulateError::InvalidPrivacyBudget);
+    }
+    let scale = sensitivity / budget.epsilon;
+    let mut rng = ChaCha8Rng::seed_from_u64(seed);
+    let perturbed = constraints
+        .iter()
+        .map(|c| MarginalConstraint {
+            dimensions: c.dimensions.clone(),
+            targets: c
+                .targets
+                .iter()
+                .map(|t| {
+                    let u = rng.random_range(-0.5_f64..0.5_f64);
+                    let abs_u = u.abs().min(0.499_999_999_999);
+                    let noise = -scale * u.signum() * (1.0 - 2.0 * abs_u).ln();
+                    MarginalTarget {
+                        keys: t.keys.clone(),
+                        target: (t.target + noise).max(0.0),
+                    }
+                })
+                .collect(),
+        })
+        .collect();
+    Ok(perturbed)
+}
+
 /// Deterministic Truncate-Replicate-Sample (TRS) integerization of continuous weights.
 ///
 /// Guarantees `counts.iter().sum::<u64>() == weights.iter().sum::<f64>().round() as u64`
@@ -590,6 +957,95 @@ mod tests {
         let res = synthesize_ipf(&rows, &constraints, &good).unwrap();
         assert_eq!(res.receipt.medallion_layer, "silver");
         assert_eq!(res.receipt.privacy_budget, Some(good_budget));
+    }
+
+    #[test]
+    fn ipu_fits_coupled_household_and_person_targets() {
+        let households = vec![
+            HouseholdRow {
+                household_id: "h1".into(),
+                attributes: row(&[("hh_type", "family")]),
+                person_counts: BTreeMap::from([("adult".into(), 2), ("child".into(), 2)]),
+            },
+            HouseholdRow {
+                household_id: "h2".into(),
+                attributes: row(&[("hh_type", "single")]),
+                person_counts: BTreeMap::from([("adult".into(), 1), ("child".into(), 0)]),
+            },
+        ];
+        let hh_constraints = vec![MarginalConstraint {
+            dimensions: vec!["hh_type".into()],
+            targets: vec![target(&["family"], 10.0), target(&["single"], 20.0)],
+        }];
+        let person_targets = BTreeMap::from([("adult".into(), 40.0), ("child".into(), 20.0)]);
+        let res = synthesize_ipu(
+            &households,
+            &hh_constraints,
+            &person_targets,
+            &SynthesisSpec::default(),
+        )
+        .unwrap();
+        assert!(res.receipt.converged);
+        assert!(res.receipt.max_marginal_residual < 1e-6);
+        assert!((res.weights[0] - 10.0).abs() < 1e-6);
+        assert!((res.weights[1] - 20.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn credal_ensemble_brackets_interval_vertices_and_is_deterministic() {
+        let rows = vec![row(&[("band", "a")]), row(&[("band", "b")])];
+        let ic = vec![IntervalMarginalConstraint {
+            dimensions: vec!["band".into()],
+            targets: vec![
+                IntervalMarginalTarget {
+                    keys: vec!["a".into()],
+                    low: 10.0,
+                    high: 20.0,
+                },
+                IntervalMarginalTarget {
+                    keys: vec!["b".into()],
+                    low: 30.0,
+                    high: 50.0,
+                },
+            ],
+        }];
+        let spec = SynthesisSpec::default();
+        let d1 = synthesize_credal_ensemble(&rows, &ic, &spec, 5).unwrap();
+        let d2 = synthesize_credal_ensemble(&rows, &ic, &spec, 5).unwrap();
+        assert_eq!(d1.len(), 5);
+        assert!(d1[0].result.receipt.total_weight <= d1[1].result.receipt.total_weight);
+        assert_eq!(d1[3].result.weights, d2[3].result.weights);
+    }
+
+    #[test]
+    fn dp_laplace_perturbation_is_nonnegative_and_deterministic() {
+        let constraints = vec![MarginalConstraint {
+            dimensions: vec!["band".into()],
+            targets: vec![target(&["a"], 100.0), target(&["b"], 50.0)],
+        }];
+        let budget = PrivacyBudget {
+            epsilon: 1.0,
+            delta: 0.0,
+            mechanism: "laplace".into(),
+        };
+        let p1 = perturb_marginals_laplace(&constraints, 1.0, &budget, 7).unwrap();
+        let p2 = perturb_marginals_laplace(&constraints, 1.0, &budget, 7).unwrap();
+        assert_eq!(p1[0].targets[0].target, p2[0].targets[0].target);
+        assert!(p1[0].targets.iter().all(|t| t.target >= 0.0));
+        assert!(matches!(
+            perturb_marginals_laplace(&constraints, 0.0, &budget, 7),
+            Err(PopulateError::InvalidSensitivity(_))
+        ));
+    }
+
+    #[test]
+    fn bounded_invariant_50_seeds_trs_conservation_and_nonnegativity() {
+        let weights = [3.2, 1.8, 0.4, 7.6, 2.0];
+        let expected_total = weights.iter().sum::<f64>().round() as u64;
+        for seed in 0..50u64 {
+            let counts = integerize_trs(&weights, seed).unwrap();
+            assert_eq!(counts.iter().sum::<u64>(), expected_total);
+        }
     }
 
     #[test]

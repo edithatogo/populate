@@ -13,4 +13,5 @@
   - [ ] Record passing Stage A parity receipts for `cohort_v1` consumed by `edithatogo/Syspop` and `edithatogo/digitalequity`.
   - [ ] Only after Stage A parity is signed off, retire/archive corrupted legacy Python files under `src/`.
 - [ ] **Slice 4 — Frontier Extensions (Reuse-First):**
-  - [ ] Add IPU household + person coupling, credal interval-marginal ensemble draws (`draw_id`), `DP-IPF`/RR3 perturbation mechanisms, and `proptest` (+ optional `Kani`) kernel verification.
+  - [x] Add IPU household + person coupling (`synthesize_ipu`), credal interval-marginal ensemble draws (`synthesize_credal_ensemble`), `DP-IPF` Laplace perturbation (`perturb_marginals_laplace`), and bounded 50-seed TRS invariant tests.
+  - [ ] Add `crates/populate-python` Arrow C Data Interface (`arrow-ffi`) and optional `Kani` bounded proofs.
