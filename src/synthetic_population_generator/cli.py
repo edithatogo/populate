@@ -715,7 +715,7 @@ def combine_datasets(ctx, input_file, output_file, add_source_column):
             click.echo(f"  Loading file {i+1}: '{_file_path}'")
             try:
                 df = pd.read_csv(_file_path)
-                if df.empty and df.columns.empty: # Truly empty or unparseable to get columns
+                if df.empty and df.columns.empty: # Truly empty or unparsable to get columns
                     if open(_file_path).read(1): # File has content but pandas couldn't parse columns
                         logger.warning(f"Input file '{_file_path}' might be malformed or not a CSV. Skipping.")
                         click.secho(f"Warning: Skipping file '{_file_path}' as it might be malformed or not a CSV.", fg="yellow")
@@ -1045,7 +1045,7 @@ def compare_data(ctx, file1, file2, columns):
         click.secho(f"Error: File not found - {e.filename}", fg="red", err=True)
         ctx.exit(1)
     except pd.errors.EmptyDataError as e:
-        # This can happen if a file exists but is truly empty (0 bytes) or unparseable as CSV
+        # This can happen if a file exists but is truly empty (0 bytes) or unparsable as CSV
         logger.error(f"Pandas EmptyDataError: {e} for one of the files.", exc_info=True)
         click.secho(f"Error: One of the input files is empty or not valid CSV. Details: {e}", fg="red", err=True)
         ctx.exit(1)
