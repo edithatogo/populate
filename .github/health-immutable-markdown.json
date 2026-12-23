@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "sha256": "6ae297b2acf34300d098b76339e881c99d62b1834278de49466573d72c45344e"
+    },
+    {
+      "path": "agents.md",
+      "sha256": "27515c2cb76b9c6565d6b88b1a6a9fd8a719070521aa00c352e066c161d6ff0c"
+    },
+    {
+      "path": "docs/api.md",
+      "sha256": "57f3f93854646e9362d9123ae3b455b93f9074c4447cc09bb3e1d3d5b57a3a0f"
+    },
+    {
+      "path": "docs/cohort_workflows.md",
+      "sha256": "edfb17927e88ec8401e5fe2fdab5903ee1e3fc54502c2d659ec96461a8ed9ce2"
+    },
+    {
+      "path": "docs/index.md",
+      "sha256": "7ac3e590b66df15d83db7ba530a0e9afe8c8a5571fd28341f4a473a2660212b4"
+    },
+    {
+      "path": "docs/research/conditional_synthesis.md",
+      "sha256": "e7934ee9267b506abd47b58f8fb4b6be153f305809627299240e38b5c119841b"
+    },
+    {
+      "path": "docs/usage.md",
+      "sha256": "1a0ad7f12c6be79e259ddc13bb32a8337d30e2f424e52aec19e0b663d797fc98"
+    },
+    {
+      "path": "gemini.md",
+      "sha256": "f4dd58ad27a4ca437545b4ebe6865f1167e5318ba6e9f0859f5a50772465cc48"
+    },
+    {
+      "path": "jules.md",
+      "sha256": "ba8666d88e673bf861168a38661f7f63befdff7e3c60fad2381bf064d3b528b1"
+    },
+    {
+      "path": "roadmap.md",
+      "sha256": "006369031110338ae14867d1c69ad713583476adbe09f19f3a24f03631567411"
+    },
+    {
+      "path": "todo.md",
+      "sha256": "0a346a6ab7142286aab3cde168ff7cbc78afc19a02aeee121b7a6b3f5bcc5f14"
+    }
+  ]
+}
