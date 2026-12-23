@@ -134,7 +134,7 @@ class IPFSynthesizer:
 
                 # Handle zero/NaNs for scaling factors
                 # If current_sum is 0 (or NaN from merge) and target_sum > 0: seed doesn't cover this category. Cannot scale. Log warning.
-                missing_in_seed = merged_df[merged_df['_current_sum_'].fillna(0) == 0 & (merged_df['_target_sum_'].fillna(0) > 0)]
+                missing_in_seed = merged_df[(merged_df['_current_sum_'].fillna(0) == 0) & (merged_df['_target_sum_'].fillna(0) > 0)]
                 if not missing_in_seed.empty:
                     logger.warning(f"Constraint {i+1}: Categories present in target constraints but not in (weighted) seed data or have zero sum: \n{missing_in_seed[keys].to_string(index=False)}")
 
@@ -147,7 +147,7 @@ class IPFSynthesizer:
                 # Where current_sum was 0 (now NaN from replace(0,np.nan)):
                 #  - If target_sum was also 0 or NaN, factor should be 1 (no change to zero weight).
                 #  - If target_sum > 0, this is the missing_in_seed case (factor remains NaN, weights effectively unchanged for non-existent seed records).
-                merged_df['_scaling_factor_'].fillna(1, inplace=True) # Default to 1 for NaNs (e.g. 0/0 or target_missing/current_exists)
+                merged_df['_scaling_factor_'] = merged_df['_scaling_factor_'].fillna(1) # Default to 1 for NaNs (e.g. 0/0 or target_missing/current_exists)
 
                 # Ensure that if target is 0, factor is 0 (unless current is also 0, then factor 1 is fine)
                 merged_df.loc[merged_df['_target_sum_'].fillna(0) == 0, '_scaling_factor_'] = 0
@@ -166,8 +166,7 @@ class IPFSynthesizer:
                     # This is a common way to apply grouped scaling factors:
                     # Iterate over each group in the seed data defined by the constraint keys
                     for group_vals, group_indices in self.seed_df.groupby(keys).groups.items():
-                        # Ensure group_vals is a tuple for multi-index lookup, even if only one key
-                        key_for_lookup = group_vals if isinstance(group_vals, tuple) else (group_vals,)
+                        key_for_lookup = group_vals
                         if key_for_lookup in merged_df.index:
                             scale_factor_for_group = merged_df.loc[key_for_lookup, '_scaling_factor_']
                             temp_weights.loc[group_indices] *= scale_factor_for_group
@@ -239,4 +238,3 @@ class IPFSynthesizer:
         logger.info(f"Successfully sampled {len(synthetic_df)} records.")
         return synthetic_df.reset_index(drop=True)
 
-```
