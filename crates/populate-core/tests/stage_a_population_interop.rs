@@ -46,7 +46,10 @@ fn shared_cohort_has_exact_stratum_counts_and_retains_hold() {
     let result = synthesize_ipf(&rows, &constraints, &spec).unwrap();
     assert!(result.receipt.converged);
     assert_eq!(result.weights, [3.0, 1.0, 1.0, 3.0]);
-    assert_eq!(integerize_trs(&result.weights, spec.seed).unwrap(), [3, 1, 1, 3]);
+    assert_eq!(
+        integerize_trs(&result.weights, spec.seed).unwrap(),
+        [3, 1, 1, 3]
+    );
     assert!(result.receipt.public_promotion_hold);
     let replay = synthesize_ipf(&rows, &constraints, &spec).unwrap();
     assert_eq!(result.receipt.output_sha256, replay.receipt.output_sha256);
@@ -81,7 +84,12 @@ fn ipu_uses_person_counts_not_merely_presence() {
     assert!((result.weights[0] + 2.0 * result.weights[1] - 50.0).abs() < 1e-7);
 }
 
-fn interval(dimension: &str, categories: &[&str], low: f64, high: f64) -> IntervalMarginalConstraint {
+fn interval(
+    dimension: &str,
+    categories: &[&str],
+    low: f64,
+    high: f64,
+) -> IntervalMarginalConstraint {
     IntervalMarginalConstraint {
         dimensions: vec![dimension.into()],
         targets: categories
@@ -141,8 +149,7 @@ fn impossible_positive_marginal_is_not_converged() {
         ],
     }];
     let spec = SynthesisSpec::default();
-    match synthesize_ipf(&rows, &constraints, &spec) {
-        Ok(result) => assert!(!result.receipt.converged),
-        Err(_) => (),
+    if let Ok(result) = synthesize_ipf(&rows, &constraints, &spec) {
+        assert!(!result.receipt.converged);
     }
 }
