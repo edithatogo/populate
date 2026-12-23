@@ -6,7 +6,10 @@
     "revision": "7fdc028fc3e12e399f9c59fcc263500595c1fc22",
     "components": [
       ".github/workflows/rust-audit.yml",
-      ".github/workflows/reusable-merge-conflict-reconcile.yml"
+      ".github/workflows/reusable-merge-conflict-reconcile.yml",
+      ".github/workflows/reusable-ai-sec-pipeline.yml",
+      ".github/workflows/privacy-secrets.yml",
+      ".github/workflows/fair-software.yml"
     ]
   },
   "dependency_provider": "renovate",
