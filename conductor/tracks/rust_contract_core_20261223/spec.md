@@ -56,6 +56,7 @@ flowchart TD
 | Field | Type / Invariant | Purpose |
 |---|---|---|
 | `schema_version` | `const 1` | Wire compatibility version |
+| `medallion_layer` | `const "silver"` | 3-tier Medallion alignment (`Bronze` → `Silver` → `Gold`; Platinum conceptual only) |
 | `epistemic_class` | `const "modelled_scenario"` | Prevents conflation with empirical counts |
 | `producer` | `const "populate-core"` | Provenance identity |
 | `seed`, `draw_id` | `integer >= 0` | Deterministic replay & PSA draw index |
@@ -64,3 +65,12 @@ flowchart TD
 | `input_sha256`, `output_sha256` | 64-char hex | Byte-level provenance receipts |
 | `public_promotion_hold` | `boolean` | Domain-agnostic governance gate |
 | `arrow_payload_path`, `dimensions`, `integerized` | payload metadata | Interchange contract for downstream consumers |
+| `privacy_budget` | optional `{epsilon, delta, mechanism}` | Disclosure-control tracking (`DP-IPF` / StatsNZ RR3 / ABS perturbation) |
+
+## Frontier & Beyond-Frontier Roadmap (Reuse-First)
+1. **IPU (Iterative Proportional Updating):** joint household + person marginal fitting (~40 lines on top of `populate-core`, feeding `Syspop` directly).
+2. **Credal / Interval Marginal Ensembles (`draw_id`):** propagate Census suppression intervals `[lo, hi]` as ensemble draws into `paignia` credal hulls and `voiage` DCEA/EVPPI/EVSI.
+3. **Disclosure-Controlled Synthesis (`DP-IPF` / RR3 / ABS perturbation):** calibrated `privacy_budget` (`epsilon`, `delta`, `mechanism`) without ML bloat.
+4. **Zero-Copy Arrow C Data Interface (`arrow-ffi`):** align with `kairos` (`kairo-ecs-arrow-ffi`), `Polars`, and `DuckDB-Wasm`.
+5. **Formal Bounded Verification (`proptest` + optional `Kani`):** prove conservation, non-negativity, and determinism on the small Rust kernel (practical replacement for unmaintained Rattle).
+6. **Read-Only Hybrid GraphRAG Boundary:** `populate` emits Silver `cohort_v1` manifests with SHA-256 parent links only; never embeds unit records or runs vector/LLM indexing inside `populate-core`.

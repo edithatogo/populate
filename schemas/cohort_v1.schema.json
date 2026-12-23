@@ -7,6 +7,7 @@
   "additionalProperties": false,
   "required": [
     "schema_version",
+    "medallion_layer",
     "epistemic_class",
     "producer",
     "seed",
@@ -26,6 +27,7 @@
   ],
   "properties": {
     "schema_version": { "type": "integer", "const": 1 },
+    "medallion_layer": { "type": "string", "const": "silver" },
     "epistemic_class": { "type": "string", "const": "modelled_scenario" },
     "producer": { "type": "string", "const": "populate-core" },
     "seed": { "type": "integer", "minimum": 0 },
@@ -46,6 +48,16 @@
       "uniqueItems": true,
       "items": { "type": "string", "minLength": 1 }
     },
-    "integerized": { "type": "boolean" }
+    "integerized": { "type": "boolean" },
+    "privacy_budget": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["epsilon", "delta", "mechanism"],
+      "properties": {
+        "epsilon": { "type": "number", "exclusiveMinimum": 0 },
+        "delta": { "type": "number", "minimum": 0 },
+        "mechanism": { "type": "string", "minLength": 1 }
+      }
+    }
   }
 }

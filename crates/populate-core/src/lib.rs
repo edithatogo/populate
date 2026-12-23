@@ -14,6 +14,26 @@ use tracing::debug;
 
 pub const SCHEMA_VERSION: u32 = 1;
 pub const EPISTEMIC_CLASS: &str = "modelled_scenario";
+pub const MEDALLION_LAYER: &str = "silver";
+
+/// Optional differential-privacy / disclosure-control budget recorded in receipts.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+pub struct PrivacyBudget {
+    pub epsilon: f64,
+    pub delta: f64,
+    pub mechanism: String,
+}
+
+impl PrivacyBudget {
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        self.epsilon.is_finite()
+            && self.epsilon > 0.0
+            && self.delta.is_finite()
+            && self.delta >= 0.0
+            && !self.mechanism.trim().is_empty()
+    }
+}
 
 /// Domain-agnostic signed governance receipt used to lift a promotion hold.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -41,6 +61,8 @@ pub struct SynthesisSpec {
     pub protected_strata_present: bool,
     #[serde(default)]
     pub care_receipt: Option<CareReceipt>,
+    #[serde(default)]
+    pub privacy_budget: Option<PrivacyBudget>,
 }
 
 impl Default for SynthesisSpec {
@@ -53,6 +75,7 @@ impl Default for SynthesisSpec {
             total_population_target: None,
             protected_strata_present: false,
             care_receipt: None,
+            privacy_budget: None,
         }
     }
 }
@@ -77,6 +100,7 @@ pub struct MarginalConstraint {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SynthesisReceipt {
     pub schema_version: u32,
+    pub medallion_layer: String,
     pub epistemic_class: String,
     pub converged: bool,
     pub iterations: usize,
@@ -86,6 +110,8 @@ pub struct SynthesisReceipt {
     pub input_sha256: String,
     pub output_sha256: String,
     pub public_promotion_hold: bool,
+    #[serde(default)]
+    pub privacy_budget: Option<PrivacyBudget>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -118,6 +144,10 @@ pub enum PopulateError {
     InvalidTolerance(f64),
     #[error("invalid total_population_target {0}; must be finite and > 0")]
     InvalidTotalTarget(f64),
+    #[error(
+        "invalid privacy_budget: epsilon must be > 0, delta >= 0, finite, and mechanism non-blank"
+    )]
+    InvalidPrivacyBudget,
     #[error("invalid weight {value} at index {index}; must be finite and >= 0")]
     InvalidWeight { index: usize, value: f64 },
     #[error("row {row} is missing dimension '{dimension}'")]
@@ -182,6 +212,11 @@ pub fn synthesize_ipf(
     if let Some(total) = spec.total_population_target {
         if !total.is_finite() || total <= 0.0 {
             return Err(PopulateError::InvalidTotalTarget(total));
+        }
+    }
+    if let Some(budget) = &spec.privacy_budget {
+        if !budget.is_valid() {
+            return Err(PopulateError::InvalidPrivacyBudget);
         }
     }
 
@@ -321,6 +356,7 @@ pub fn synthesize_ipf(
         weights,
         receipt: SynthesisReceipt {
             schema_version: SCHEMA_VERSION,
+            medallion_layer: MEDALLION_LAYER.to_string(),
             epistemic_class: EPISTEMIC_CLASS.to_string(),
             converged,
             iterations,
@@ -330,6 +366,7 @@ pub fn synthesize_ipf(
             input_sha256,
             output_sha256,
             public_promotion_hold,
+            privacy_budget: spec.privacy_budget.clone(),
         },
     })
 }
@@ -519,6 +556,40 @@ mod tests {
         let a = sample_indices(&[42.0, 18.0, 28.0, 12.0], 20, 99).unwrap();
         let b = sample_indices(&[42.0, 18.0, 28.0, 12.0], 20, 99).unwrap();
         assert_eq!(a, b);
+    }
+
+    #[test]
+    fn medallion_layer_and_privacy_budget_validated() {
+        let rows = vec![row(&[("band", "a")]), row(&[("band", "b")])];
+        let constraints = vec![MarginalConstraint {
+            dimensions: vec!["band".into()],
+            targets: vec![target(&["a"], 5.0), target(&["b"], 5.0)],
+        }];
+        let bad = SynthesisSpec {
+            privacy_budget: Some(PrivacyBudget {
+                epsilon: 0.0,
+                delta: 1e-6,
+                mechanism: "laplace".into(),
+            }),
+            ..SynthesisSpec::default()
+        };
+        assert!(matches!(
+            synthesize_ipf(&rows, &constraints, &bad),
+            Err(PopulateError::InvalidPrivacyBudget)
+        ));
+
+        let good_budget = PrivacyBudget {
+            epsilon: 1.0,
+            delta: 1e-6,
+            mechanism: "rr3".into(),
+        };
+        let good = SynthesisSpec {
+            privacy_budget: Some(good_budget.clone()),
+            ..SynthesisSpec::default()
+        };
+        let res = synthesize_ipf(&rows, &constraints, &good).unwrap();
+        assert_eq!(res.receipt.medallion_layer, "silver");
+        assert_eq!(res.receipt.privacy_budget, Some(good_budget));
     }
 
     #[test]
