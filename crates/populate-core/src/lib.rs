@@ -385,7 +385,7 @@ pub fn synthesize_ipf(
         .care_receipt
         .as_ref()
         .is_some_and(CareReceipt::is_valid);
-    let public_promotion_hold = spec.protected_strata_present && !has_care_signed;
+    let public_promotion_hold = !converged || (spec.protected_strata_present && !has_care_signed);
 
     Ok(SynthesisResult {
         weights,
@@ -566,13 +566,23 @@ pub fn synthesize_ipu(
                 .zip(weights.iter())
                 .map(|(hh, &w)| w * hh.person_counts.get(person_type).copied().unwrap_or(0) as f64)
                 .sum();
+            // Count-normalized multiplicative update. Unlike a presence-only
+            // update, this can change relative weights of households with
+            // different numbers of the same person type. Retain the explicit
+            // residual/convergence test rather than assuming feasibility.
+            let max_count = households
+                .iter()
+                .map(|hh| hh.person_counts.get(person_type).copied().unwrap_or(0))
+                .max()
+                .unwrap_or(0);
             for (hh, w) in households.iter().zip(weights.iter_mut()) {
                 let cnt = hh.person_counts.get(person_type).copied().unwrap_or(0);
                 if cnt > 0 {
                     if target == 0.0 {
                         *w = 0.0;
-                    } else if cur > 0.0 {
-                        *w *= target / cur;
+                    } else if cur > 0.0 && cur.is_finite() {
+                        let log_ratio = target.ln() - cur.ln();
+                        *w *= (log_ratio * cnt as f64 / max_count as f64).exp();
                     }
                 }
             }
@@ -638,7 +648,7 @@ pub fn synthesize_ipu(
         .care_receipt
         .as_ref()
         .is_some_and(CareReceipt::is_valid);
-    let public_promotion_hold = spec.protected_strata_present && !has_care_signed;
+    let public_promotion_hold = !converged || (spec.protected_strata_present && !has_care_signed);
 
     Ok(SynthesisResult {
         weights,
@@ -659,10 +669,99 @@ pub fn synthesize_ipu(
     })
 }
 
-/// Generate a deterministic credal ensemble from interval marginal bounds `[low, high]`.
-///
-/// Draw 0 uses exact lower bounds, draw 1 (when `n_draws >= 2`) uses exact upper bounds,
-/// and subsequent draws sample uniformly inside `[low, high]` for `paignia`/`voiage` PSA.
+// Recompute violation of the original bounds, not the independently proposed
+// point targets. Include the common total when specified.
+fn interval_diagnostics(
+    rows: &[BTreeMap<String, String>],
+    constraints: &[IntervalMarginalConstraint],
+    weights: &[f64],
+    total_target: Option<f64>,
+) -> (f64, f64) {
+    let mut max_residual = 0.0_f64;
+    let mut sum_squared = 0.0;
+    let mut sum_reference = 0.0;
+    let mut cells = 0usize;
+    for constraint in constraints {
+        let mut current: BTreeMap<Vec<&str>, f64> = BTreeMap::new();
+        for (row, weight) in rows.iter().zip(weights) {
+            *current
+                .entry(row_key(row, &constraint.dimensions))
+                .or_default() += weight;
+        }
+        for target in &constraint.targets {
+            let key: Vec<&str> = target.keys.iter().map(String::as_str).collect();
+            let actual = current.get(key.as_slice()).copied().unwrap_or(0.0);
+            let reference = actual.clamp(target.low, target.high);
+            let residual = (actual - reference).abs();
+            max_residual = max_residual.max(residual);
+            sum_squared += residual * residual;
+            sum_reference += reference;
+            cells += 1;
+        }
+    }
+    if let Some(target) = total_target {
+        let residual = (weights.iter().sum::<f64>() - target).abs();
+        max_residual = max_residual.max(residual);
+        sum_squared += residual * residual;
+        sum_reference += target;
+        cells += 1;
+    }
+    let srmse = if cells > 0 && sum_reference > 0.0 {
+        (sum_squared / cells as f64).sqrt() / (sum_reference / cells as f64)
+    } else {
+        0.0
+    };
+    (max_residual, srmse)
+}
+
+// For incompatible point proposals, seek a feasible weight vector by bounded
+// cyclic proportional projection onto the original marginal intervals and total.
+// This is a feasibility repair, not a sampler of a calibrated joint distribution.
+fn project_interval_bounds(
+    rows: &[BTreeMap<String, String>],
+    constraints: &[IntervalMarginalConstraint],
+    weights: &mut [f64],
+    total_target: Option<f64>,
+) {
+    for constraint in constraints {
+        let mut current: BTreeMap<Vec<&str>, f64> = BTreeMap::new();
+        for (row, weight) in rows.iter().zip(weights.iter()) {
+            *current
+                .entry(row_key(row, &constraint.dimensions))
+                .or_default() += weight;
+        }
+        let bounds: BTreeMap<Vec<&str>, (f64, f64)> = constraint
+            .targets
+            .iter()
+            .map(|t| (t.keys.iter().map(String::as_str).collect(), (t.low, t.high)))
+            .collect();
+        for (row, weight) in rows.iter().zip(weights.iter_mut()) {
+            let key = row_key(row, &constraint.dimensions);
+            if let Some(&(low, high)) = bounds.get(key.as_slice()) {
+                let actual = current.get(key.as_slice()).copied().unwrap_or(0.0);
+                if high == 0.0 {
+                    *weight = 0.0;
+                } else if actual > 0.0 {
+                    *weight *= actual.clamp(low, high) / actual;
+                }
+            }
+        }
+    }
+    if let Some(target) = total_target {
+        let actual: f64 = weights.iter().sum();
+        if actual > 0.0 {
+            for weight in weights.iter_mut() {
+                *weight *= target / actual;
+            }
+        }
+    }
+}
+
+/// Generate deterministic candidate scenarios within interval marginal bounds.
+/// Lower, upper and seeded interior point proposals are tried first. Infeasible
+/// point proposals are repaired against the joint bounds when possible. Each
+/// draw retains its actual feasibility disposition; no joint probability,
+/// complete vertex enumeration or calibrated PSA distribution is implied.
 pub fn synthesize_credal_ensemble(
     rows: &[BTreeMap<String, String>],
     interval_constraints: &[IntervalMarginalConstraint],
@@ -715,7 +814,71 @@ pub fn synthesize_credal_ensemble(
             seed: spec.seed.wrapping_add(draw_id as u64),
             ..spec.clone()
         };
-        let result = synthesize_ipf(rows, &concrete, &draw_spec)?;
+        // Reuse IPF validation and retain feasible point proposals unchanged.
+        let mut result = synthesize_ipf(rows, &concrete, &draw_spec)?;
+        let mut diagnostics = interval_diagnostics(
+            rows,
+            interval_constraints,
+            &result.weights,
+            draw_spec.total_population_target,
+        );
+        if diagnostics.0 > draw_spec.tolerance {
+            // A proposed point may have set a cell to zero despite a positive
+            // admissible upper bound. Start the bounded fallback with support
+            // on all supplied seed rows, never fabricate an unsupported row.
+            if result.weights.contains(&0.0) {
+                result.weights.fill(1.0);
+            }
+            for _ in 0..draw_spec.max_iterations {
+                project_interval_bounds(
+                    rows,
+                    interval_constraints,
+                    &mut result.weights,
+                    draw_spec.total_population_target,
+                );
+                result.receipt.iterations = result.receipt.iterations.saturating_add(1);
+                diagnostics = interval_diagnostics(
+                    rows,
+                    interval_constraints,
+                    &result.weights,
+                    draw_spec.total_population_target,
+                );
+                if diagnostics.0 <= draw_spec.tolerance {
+                    break;
+                }
+            }
+        }
+        for (index, &weight) in result.weights.iter().enumerate() {
+            if !weight.is_finite() || weight < 0.0 {
+                return Err(PopulateError::InvalidWeight {
+                    index,
+                    value: weight,
+                });
+            }
+        }
+        let total_weight: f64 = result.weights.iter().sum();
+        let converged = diagnostics.0.is_finite()
+            && diagnostics.1.is_finite()
+            && total_weight.is_finite()
+            && diagnostics.0 <= draw_spec.tolerance;
+        result.receipt.converged = converged;
+        result.receipt.max_marginal_residual = diagnostics.0;
+        result.receipt.srmse = diagnostics.1;
+        result.receipt.total_weight = total_weight;
+        result.receipt.input_sha256 = sha256_hex(&serde_json::to_vec(&(
+            "joint-interval-v1",
+            rows,
+            interval_constraints,
+            &draw_spec,
+            draw_id,
+        ))?);
+        result.receipt.output_sha256 = sha256_hex(&serde_json::to_vec(&result.weights)?);
+        let has_care_signed = draw_spec
+            .care_receipt
+            .as_ref()
+            .is_some_and(CareReceipt::is_valid);
+        result.receipt.public_promotion_hold =
+            !converged || (draw_spec.protected_strata_present && !has_care_signed);
         draws.push(CredalDraw { draw_id, result });
     }
     Ok(draws)
@@ -936,7 +1099,7 @@ pub fn synthesize_ipf_columnar(
         .care_receipt
         .as_ref()
         .is_some_and(CareReceipt::is_valid);
-    let public_promotion_hold = spec.protected_strata_present && !has_care_signed;
+    let public_promotion_hold = !converged || (spec.protected_strata_present && !has_care_signed);
 
     Ok(SynthesisResult {
         weights,
