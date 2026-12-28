@@ -3,10 +3,10 @@
 use std::collections::BTreeMap;
 
 use populate_core::{
-    integerize_trs, perturb_marginals_laplace, synthesis_spec_schema_json as spec_schema,
-    synthesize_credal_ensemble, synthesize_ipf, synthesize_ipf_columnar, synthesize_ipu,
-    ColumnarMarginal, ColumnarSeed, HouseholdRow, IntervalMarginalConstraint, MarginalConstraint,
-    PrivacyBudget, SynthesisSpec,
+    integerize_largest_remainder, integerize_trs, perturb_marginals_laplace,
+    synthesis_spec_schema_json as spec_schema, synthesize_credal_ensemble, synthesize_ipf,
+    synthesize_ipf_columnar, synthesize_ipu, ColumnarMarginal, ColumnarSeed, HouseholdRow,
+    IntervalMarginalConstraint, MarginalConstraint, PrivacyBudget, SynthesisSpec,
 };
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -98,6 +98,13 @@ fn integerize_trs_json(weights_json: &str, seed: u64) -> PyResult<String> {
 }
 
 #[pyfunction]
+fn integerize_largest_remainder_json(weights_json: &str) -> PyResult<String> {
+    let weights: Vec<f64> = serde_json::from_str(weights_json).map_err(py_err)?;
+    let counts = integerize_largest_remainder(&weights).map_err(py_err)?;
+    serde_json::to_string(&counts).map_err(py_err)
+}
+
+#[pyfunction]
 fn synthesis_spec_schema_json() -> PyResult<String> {
     spec_schema().map_err(py_err)
 }
@@ -110,6 +117,7 @@ fn _populate_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(synthesize_credal_ensemble_json, m)?)?;
     m.add_function(wrap_pyfunction!(perturb_marginals_laplace_json, m)?)?;
     m.add_function(wrap_pyfunction!(integerize_trs_json, m)?)?;
+    m.add_function(wrap_pyfunction!(integerize_largest_remainder_json, m)?)?;
     m.add_function(wrap_pyfunction!(synthesis_spec_schema_json, m)?)?;
     Ok(())
 }
