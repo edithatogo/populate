@@ -3,10 +3,11 @@
   "repository": "edithatogo/populate",
   "upstream": {
     "repository": "edithatogo/repository-standards",
-    "revision": "7fdc028fc3e12e399f9c59fcc263500595c1fc22",
+    "revision": "06cbb4d763719f0ef00ea22b519c9f496482b8de",
     "components": [
       ".github/workflows/rust-audit.yml",
       ".github/workflows/reusable-merge-conflict-reconcile.yml",
+      ".github/workflows/local-agent-maintenance.yml",
       ".github/workflows/reusable-ai-sec-pipeline.yml",
       ".github/workflows/privacy-secrets.yml",
       ".github/workflows/fair-software.yml"
