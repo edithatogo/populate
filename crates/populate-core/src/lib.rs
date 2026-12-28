@@ -1165,6 +1165,65 @@ pub fn integerize_trs(weights: &[f64], seed: u64) -> Result<Vec<u64>, PopulateEr
     Ok(floors)
 }
 
+/// Deterministic largest-remainder (Hamilton) integerization of continuous weights.
+///
+/// Allocates `floor(w_i)` to each cell and distributes the remaining units to the
+/// cells with the largest fractional remainders, breaking ties deterministically by
+/// ascending index. Preserves the quota property (`floor(w_i) <= c_i <= floor(w_i) + 1`)
+/// and conserves the rounded total for non-negative finite weights.
+pub fn integerize_largest_remainder(weights: &[f64]) -> Result<Vec<u64>, PopulateError> {
+    const TWO_POW_64: f64 = 18_446_744_073_709_551_616.0_f64;
+
+    if weights.is_empty() {
+        return Err(PopulateError::EmptySeed);
+    }
+    let mut floors = Vec::with_capacity(weights.len());
+    let mut remainders = Vec::with_capacity(weights.len());
+    let mut floor_sum = 0_u64;
+    let mut rem_sum = 0.0_f64;
+    let mut total = 0.0_f64;
+    for (index, &value) in weights.iter().enumerate() {
+        if !value.is_finite() || value < 0.0 {
+            return Err(PopulateError::InvalidWeight { index, value });
+        }
+        let floored = value.floor();
+        if floored >= TWO_POW_64 {
+            return Err(PopulateError::InvalidWeight { index, value });
+        }
+        let floor_u64 = floored as u64;
+        floor_sum = floor_sum
+            .checked_add(floor_u64)
+            .ok_or(PopulateError::InvalidTotalTarget(total + value))?;
+        let remainder = (value - floored).max(0.0);
+        floors.push(floor_u64);
+        remainders.push(remainder);
+        rem_sum += remainder;
+        total += value;
+    }
+
+    if !total.is_finite() || !rem_sum.is_finite() {
+        return Err(PopulateError::InvalidTotalTarget(total));
+    }
+    let deficit = (rem_sum.round() as u64).min(weights.len() as u64);
+    floor_sum
+        .checked_add(deficit)
+        .ok_or(PopulateError::InvalidTotalTarget(total))?;
+    if deficit == 0 {
+        return Ok(floors);
+    }
+
+    let mut order: Vec<usize> = (0..weights.len()).collect();
+    order.sort_by(|&a, &b| {
+        remainders[b]
+            .total_cmp(&remainders[a])
+            .then_with(|| a.cmp(&b))
+    });
+    for idx in order.into_iter().take(deficit as usize) {
+        floors[idx] += 1;
+    }
+    Ok(floors)
+}
+
 /// Deterministic weighted row sampling using `ChaCha8Rng`.
 pub fn sample_indices(
     weights: &[f64],
@@ -1260,6 +1319,66 @@ mod tests {
         assert_eq!(a, b);
         let expected_total = weights.iter().sum::<f64>().round() as u64;
         assert_eq!(a.iter().sum::<u64>(), expected_total);
+    }
+
+    #[test]
+    fn largest_remainder_matches_hamilton_quota_and_tie_breaking() {
+        assert_eq!(
+            integerize_largest_remainder(&[1.9, 2.1, 1.9, 2.1]).unwrap(),
+            vec![2, 2, 2, 2]
+        );
+        assert_eq!(
+            integerize_trs(&[1.9, 2.1, 1.9, 2.1], 42).unwrap(),
+            vec![1, 2, 2, 3]
+        );
+        assert_eq!(
+            integerize_largest_remainder(&[0.5, 0.5, 0.5, 0.5]).unwrap(),
+            vec![1, 1, 0, 0]
+        );
+        assert_eq!(
+            integerize_largest_remainder(&[1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0]).unwrap(),
+            vec![1, 0, 0]
+        );
+        assert_eq!(
+            integerize_largest_remainder(&[0.0, 0.0, 0.0]).unwrap(),
+            vec![0, 0, 0]
+        );
+        assert_eq!(
+            integerize_largest_remainder(&[3.0, 0.0, 7.0]).unwrap(),
+            vec![3, 0, 7]
+        );
+        // Large integer base plus fractional remainders should not lose fractional mass.
+        assert_eq!(
+            integerize_largest_remainder(&[1e16, 0.6, 0.6]).unwrap(),
+            vec![10_000_000_000_000_000, 1, 0]
+        );
+        for weights in [
+            vec![1.4, 2.6, 0.3, 3.7, 2.0],
+            vec![0.1, 0.2, 0.3, 0.4, 0.5, 0.5],
+            vec![12.75, 27.25, 18.4, 41.6],
+            vec![0.99, 0.02, 0.99],
+        ] {
+            let counts = integerize_largest_remainder(&weights).unwrap();
+            let expected_total = weights.iter().sum::<f64>().round() as u64;
+            assert_eq!(counts.iter().sum::<u64>(), expected_total);
+            for (&w, &c) in weights.iter().zip(counts.iter()) {
+                assert!(c >= w.floor() as u64 && c <= w.ceil() as u64);
+            }
+        }
+        assert!(matches!(
+            integerize_largest_remainder(&[]),
+            Err(PopulateError::EmptySeed)
+        ));
+        for bad in [-0.1, f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 1e20] {
+            assert!(matches!(
+                integerize_largest_remainder(&[1.0, bad]),
+                Err(PopulateError::InvalidWeight { index: 1, .. })
+            ));
+        }
+        assert!(matches!(
+            integerize_largest_remainder(&[u64::MAX as f64 - 2048.0, u64::MAX as f64 - 2048.0]),
+            Err(PopulateError::InvalidTotalTarget(_))
+        ));
     }
 
     #[test]

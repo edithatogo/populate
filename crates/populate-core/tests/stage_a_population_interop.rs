@@ -153,3 +153,36 @@ fn impossible_positive_marginal_is_not_converged() {
         assert!(!result.receipt.converged);
     }
 }
+
+#[test]
+fn largest_remainder_conserves_ipf_totals_and_contrasts_with_trs() {
+    let (rows, _) = joint_fixture();
+    let constraints = vec![MarginalConstraint {
+        dimensions: vec!["area_id".into(), "age_group".into()],
+        targets: [
+            ("A", "child", 1.9),
+            ("A", "adult", 2.1),
+            ("B", "child", 1.9),
+            ("B", "adult", 2.1),
+        ]
+        .into_iter()
+        .map(|(area, age, target)| MarginalTarget {
+            keys: vec![area.into(), age.into()],
+            target,
+        })
+        .collect(),
+    }];
+    let spec = SynthesisSpec {
+        total_population_target: Some(8.0),
+        seed: 42,
+        ..SynthesisSpec::default()
+    };
+    let result = synthesize_ipf(&rows, &constraints, &spec).unwrap();
+    assert!(result.receipt.converged);
+    let hamilton = integerize_largest_remainder(&result.weights).unwrap();
+    let trs = integerize_trs(&result.weights, spec.seed).unwrap();
+    assert_eq!(hamilton, [2, 2, 2, 2]);
+    assert_eq!(trs, [1, 2, 2, 3]);
+    assert_eq!(hamilton.iter().sum::<u64>(), 8);
+    assert_eq!(trs.iter().sum::<u64>(), 8);
+}
