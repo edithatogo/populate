@@ -5,7 +5,7 @@ on:
   push:
     branches: ["main"]
   workflow_run:  # zizmor: ignore[dangerous-triggers] Wakeup only; no triggering-run artifacts, code or success-based authority.
-    workflows: ["Rust maintenance", "Offline AI security"]
+    workflows: ["Contract schemas", "Rust maintenance"]
     types: [completed]
   workflow_dispatch:
   schedule:
@@ -27,6 +27,6 @@ jobs:
       (github.event.workflow_run.name != 'Merge conflict reconciliation' &&
        github.event.workflow_run.name != 'Estate merge conflict reconciliation' &&
        github.event.workflow_run.name != 'Reusable merge conflict reconciliation')
-    uses: edithatogo/repository-standards/.github/workflows/reusable-merge-conflict-reconcile.yml@3723466f0686592669a08f1d5f0df8f0b5e0cfa0
+    uses: edithatogo/repository-standards/.github/workflows/reusable-merge-conflict-reconcile.yml@06cbb4d763719f0ef00ea22b519c9f496482b8de
     with:
-      standards_revision: 3723466f0686592669a08f1d5f0df8f0b5e0cfa0
+      standards_revision: 06cbb4d763719f0ef00ea22b519c9f496482b8de

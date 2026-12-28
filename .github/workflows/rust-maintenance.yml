@@ -35,7 +35,7 @@ jobs:
       - run: cargo test --workspace --locked
 
   rust-advisory:
-    uses: edithatogo/repository-standards/.github/workflows/rust-audit.yml@7fdc028fc3e12e399f9c59fcc263500595c1fc22
+    uses: edithatogo/repository-standards/.github/workflows/rust-audit.yml@06cbb4d763719f0ef00ea22b519c9f496482b8de
     with:
       workspace-directory: .
       rust-version: stable
