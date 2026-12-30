@@ -7,12 +7,14 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - "crates/**"
+      - "tests/verify_exact_allocation.py"
       - ".github/workflows/rust-maintenance.yml"
   pull_request:
     paths:
       - "Cargo.toml"
       - "Cargo.lock"
       - "crates/**"
+      - "tests/verify_exact_allocation.py"
       - ".github/workflows/rust-maintenance.yml"
   workflow_dispatch:
 
@@ -30,9 +32,25 @@ jobs:
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1  # stable
         with:
           components: rustfmt, clippy
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.15.1'
       - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      - run: cargo build -p populate-python --locked
+      - name: Compare exact allocation with independent Fraction oracle
+        shell: bash
+        run: |
+          python tests/verify_exact_allocation.py target/debug/lib_populate_native.so \
+            | tee exact-allocation-parity.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: exact-allocation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: exact-allocation-parity.json
+          if-no-files-found: warn
+          retention-days: 30
 
   rust-advisory:
     uses: edithatogo/repository-standards/.github/workflows/rust-audit.yml@06cbb4d763719f0ef00ea22b519c9f496482b8de

@@ -22,6 +22,13 @@
     solver logic in Python).
   - [ ] Add Arrow IPC / Parquet / C Data Interface (`arrow-ffi`) transport.
 - [ ] **Slice 3 — Stage A Parity & Legacy Retirement:**
+  - [~] Qualify the separate
+    [exact-rational allocation policy](../../../docs/exact-allocation.md)
+    against the preserved near-tie control and independent integer and
+    Fraction oracles. Retain binary64 and TRS policies. Upstream receiving,
+    consumer exchange and full fitting parity remain separate gates.
+    See the [implementation record](exact-allocation-20261230.md), including
+    the failed initial local build.
   - [ ] Record passing Stage A parity receipts for `cohort_v1` consumed by
     `edithatogo/Syspop` and `edithatogo/digitalequity`.
   - [ ] Only after Stage A parity is signed off, retire/archive corrupted

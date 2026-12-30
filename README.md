@@ -104,6 +104,7 @@ See the [Usage Guide](docs/usage.md) and [API Reference](docs/api.md) for more.
 - **[Usage Guide](docs/usage.md):** CLI and Python library instructions.
 - **[API Reference](docs/api.md):** Module, class, and function reference.
 - **[Cohort-Based Workflows](docs/cohort_workflows.md):** Cohort synthesis.
+- **[Exact Allocation](docs/exact-allocation.md):** Rational Hamilton policy.
 - **[Research Notes](docs/research/):** Conditional synthesis notes.
 
 ## License
