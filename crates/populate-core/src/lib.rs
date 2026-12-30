@@ -2,6 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use num_bigint::BigUint;
+use num_rational::Ratio;
+use num_traits::{ToPrimitive, Zero};
 use rand::distr::weighted::WeightedIndex;
 use rand::distr::Distribution;
 use rand::{Rng, SeedableRng};
@@ -15,6 +18,15 @@ use tracing::debug;
 pub const SCHEMA_VERSION: u32 = 1;
 pub const EPISTEMIC_CLASS: &str = "modelled_scenario";
 pub const MEDALLION_LAYER: &str = "silver";
+pub const EXACT_ALLOCATION_POLICY: &str = "largest_remainder_exact_rational_v1";
+
+/// Non-negative exact weight. Decimal integer strings avoid binary64 conversion.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ExactWeight {
+    pub numerator: String,
+    pub denominator: String,
+}
 
 /// Optional differential-privacy / disclosure-control budget recorded in receipts.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
@@ -185,6 +197,10 @@ pub enum PopulateError {
     },
     #[error("invalid weight {value} at index {index}; must be finite and >= 0")]
     InvalidWeight { index: usize, value: f64 },
+    #[error("invalid exact weight at index {index}: {reason}")]
+    InvalidExactWeight { index: usize, reason: &'static str },
+    #[error("exact weights do not sum to target_total {0}")]
+    ExactTotalMismatch(u64),
     #[error("row {row} is missing dimension '{dimension}'")]
     MissingDimension { row: usize, dimension: String },
     #[error("constraint '{dimensions:?}' has invalid target {value} for keys '{keys:?}'")]
@@ -1220,6 +1236,75 @@ pub fn integerize_largest_remainder(weights: &[f64]) -> Result<Vec<u64>, Populat
     });
     for idx in order.into_iter().take(deficit as usize) {
         floors[idx] += 1;
+    }
+    Ok(floors)
+}
+
+/// Exact-rational Hamilton allocation with an explicit, conserved integer total.
+///
+/// Unlike [`integerize_largest_remainder`], this policy never converts weights
+/// to binary64 or rounds their sum. The exact sum must equal `target_total`.
+/// Equal exact remainders are ordered by ascending input index. Both component
+/// strings must use ASCII decimal digits without leading zeros (except `"0"`).
+/// Denominators are positive and at most 16,384 bits; numerators allow 64 more
+/// bits for a `u64` count. Non-reduced fractions are accepted and normalized.
+pub fn integerize_largest_remainder_exact(
+    weights: &[ExactWeight],
+    target_total: u64,
+) -> Result<Vec<u64>, PopulateError> {
+    if weights.is_empty() {
+        return Err(PopulateError::EmptySeed);
+    }
+    let mut floors = Vec::with_capacity(weights.len());
+    let mut remainders = Vec::with_capacity(weights.len());
+    let mut total = Ratio::<BigUint>::zero();
+    let mut floor_sum = 0_u64;
+    for (index, weight) in weights.iter().enumerate() {
+        let invalid = |reason| PopulateError::InvalidExactWeight { index, reason };
+        let component = |value: &str, max_bits| -> Result<BigUint, PopulateError> {
+            if value.is_empty()
+                || value.len() > 5_000
+                || !value.bytes().all(|byte| byte.is_ascii_digit())
+                || (value.len() > 1 && value.starts_with('0'))
+            {
+                return Err(invalid("expected a canonical decimal integer string"));
+            }
+            let parsed = BigUint::parse_bytes(value.as_bytes(), 10)
+                .ok_or_else(|| invalid("invalid decimal integer"))?;
+            if parsed.bits() > max_bits {
+                return Err(invalid("exact component exceeds the arithmetic limit"));
+            }
+            Ok(parsed)
+        };
+        let numerator = component(&weight.numerator, 16_448)?;
+        let denominator = component(&weight.denominator, 16_384)?;
+        if denominator.is_zero() {
+            return Err(invalid("denominator must be positive"));
+        }
+        let value = Ratio::new(numerator, denominator);
+        let floor = value
+            .to_integer()
+            .to_u64()
+            .ok_or_else(|| invalid("integer count exceeds u64"))?;
+        floor_sum = floor_sum
+            .checked_add(floor)
+            .ok_or(PopulateError::ExactTotalMismatch(target_total))?;
+        total += &value;
+        remainders.push(value - Ratio::from_integer(BigUint::from(floor)));
+        floors.push(floor);
+    }
+    if total != Ratio::from_integer(BigUint::from(target_total)) {
+        return Err(PopulateError::ExactTotalMismatch(target_total));
+    }
+    let deficit = target_total
+        .checked_sub(floor_sum)
+        .and_then(|value| usize::try_from(value).ok())
+        .filter(|value| *value <= weights.len())
+        .ok_or(PopulateError::ExactTotalMismatch(target_total))?;
+    let mut order: Vec<usize> = (0..weights.len()).collect();
+    order.sort_by(|&a, &b| remainders[b].cmp(&remainders[a]).then_with(|| a.cmp(&b)));
+    for index in order.into_iter().take(deficit) {
+        floors[index] += 1;
     }
     Ok(floors)
 }

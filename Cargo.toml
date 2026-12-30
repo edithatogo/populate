@@ -12,6 +12,9 @@ rust-version = "1.82"
 
 [workspace.dependencies]
 populate-core = { path = "crates/populate-core" }
+num-bigint = "0.4"
+num-rational = "0.4"
+num-traits = "0.2"
 pyo3 = { version = "0.30.1", features = ["extension-module"] }
 rand = "0.9"
 rand_chacha = "0.9"
